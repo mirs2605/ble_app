@@ -21,6 +21,5 @@ setup(
     license='Apache-2.0',
     entry_points={'console_scripts': [
         'coverage_preview = mirs_pc_viewer.coverage_preview:main',
-        'http_gateway = mirs_pc_viewer.http_gateway:main',
     ]},
 )

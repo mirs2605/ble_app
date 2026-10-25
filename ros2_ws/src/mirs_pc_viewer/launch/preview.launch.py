@@ -38,11 +38,6 @@ def generate_launch_description():
         coverage_container,
         Node(
             package='mirs_pc_viewer',
-            executable='http_gateway',
-            output='screen',
-        ),
-        Node(
-            package='mirs_pc_viewer',
             executable='coverage_preview',
             output='screen',
         ),
