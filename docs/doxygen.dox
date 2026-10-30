@@ -1,0 +1,468 @@
+/** @mainpage ble_app
+
+Flutterアプリで地図上の初期姿勢と清掃範囲を指定し、BLEで機体へ送る。画面の状態、地図の保存、通信、権限の処理を含む。
+
+各ファイルの説明からソースと宣言を参照できる。C/C++・Arduino・Python・JavaはDoxygenで解析する。Dart・Kotlin・ROS型定義・シェルはソース掲載ページを使う。コメントのない関数も一覧に含むが、その動作が説明済みという意味ではない。
+
+@section source_list ファイル一覧
+
+- @ref ble_app_0 "android/app/src/main/kotlin/com/mirs/mirs_ble_app/MainActivity.kt"
+
+- @ref ble_app_1 "lib/controllers/ble_home_controller.dart"
+
+- @ref ble_app_2 "lib/controllers/notice_board.dart"
+
+- @ref ble_app_3 "lib/controllers/send_mission_tracker.dart"
+
+- @ref ble_app_4 "lib/main.dart"
+
+- @ref ble_app_5 "lib/models/app_notice.dart"
+
+- @ref ble_app_6 "lib/models/cleaning_zone.dart"
+
+- @ref ble_app_7 "lib/models/initial_pose.dart"
+
+- @ref ble_app_8 "lib/models/map_config.dart"
+
+- @ref ble_app_9 "lib/models/map_edit_mode.dart"
+
+- @ref ble_app_10 "lib/models/map_geometry.dart"
+
+- @ref ble_app_11 "lib/models/send_button_state.dart"
+
+- @ref ble_app_12 "lib/services/ble_adapter.dart"
+
+- @ref ble_app_13 "lib/services/ble_connection.dart"
+
+- @ref ble_app_14 "lib/services/ble_protocol.dart"
+
+- @ref ble_app_15 "lib/services/ble_service.dart"
+
+- @ref ble_app_16 "lib/services/flutter_blue_plus_adapter.dart"
+
+- @ref ble_app_17 "lib/services/initial_pose_controller.dart"
+
+- @ref ble_app_18 "lib/services/map_config_repository.dart"
+
+- @ref ble_app_19 "lib/services/map_image_storage.dart"
+
+- @ref ble_app_20 "lib/services/map_selection_controller.dart"
+
+- @ref ble_app_21 "lib/services/permission_gateway.dart"
+
+- @ref ble_app_22 "lib/services/permission_service.dart"
+
+- @ref ble_app_23 "lib/theme/app_colors.dart"
+
+- @ref ble_app_24 "lib/theme/app_strings.dart"
+
+- @ref ble_app_25 "lib/theme/pill_style.dart"
+
+- @ref ble_app_26 "lib/widgets/ble_status_indicator.dart"
+
+- @ref ble_app_27 "lib/widgets/ble_tabs.dart"
+
+- @ref ble_app_28 "lib/widgets/bottom_send_action.dart"
+
+- @ref ble_app_29 "lib/widgets/floating_action_controls.dart"
+
+- @ref ble_app_30 "lib/widgets/frosted_glass.dart"
+
+- @ref ble_app_31 "lib/widgets/icon_tab_navigation.dart"
+
+- @ref ble_app_32 "lib/widgets/map_management_button.dart"
+
+- @ref ble_app_33 "lib/widgets/map_selection_actions.dart"
+
+- @ref ble_app_34 "lib/widgets/map_selection_area.dart"
+
+- @ref ble_app_35 "lib/widgets/mission_send_button.dart"
+
+- @ref ble_app_36 "lib/widgets/permission_settings_button.dart"
+
+- @ref ble_app_37 "lib/widgets/polygon_form.dart"
+
+- @ref ble_app_38 "lib/widgets/status_notification_bar.dart"
+
+- @ref ble_app_39 "test/ble_home_controller_test.dart"
+
+- @ref ble_app_40 "test/ble_service_test.dart"
+
+- @ref ble_app_41 "test/ble_values_tab_test.dart"
+
+- @ref ble_app_42 "test/initial_pose_controller_test.dart"
+
+- @ref ble_app_43 "test/map_config_repository_test.dart"
+
+- @ref ble_app_44 "test/map_management_button_test.dart"
+
+- @ref ble_app_45 "test/map_selection_area_test.dart"
+
+- @ref ble_app_46 "test/mission_send_button_test.dart"
+
+- @ref ble_app_47 "test/notice_board_test.dart"
+
+- @ref ble_app_48 "test/send_mission_tracker_test.dart"
+
+- @ref ble_app_49 "test/status_notification_bar_test.dart"
+
+- @ref ble_app_50 "test/widget_test.dart"
+
+*/
+
+/** @page ble_app_0 android/app/src/main/kotlin/com/mirs/mirs_ble_app/MainActivity.kt
+
+Flutter画面をAndroidアプリの画面として起動する。
+
+@verbinclude android/app/src/main/kotlin/com/mirs/mirs_ble_app/MainActivity.kt
+*/
+
+/** @page ble_app_1 lib/controllers/ble_home_controller.dart
+
+BLE接続と地図操作をまとめ、画面が使う状態と操作を提供する。
+
+@verbinclude lib/controllers/ble_home_controller.dart
+*/
+
+/** @page ble_app_2 lib/controllers/notice_board.dart
+
+利用者向けの通知を管理し、画面へ知らせる。
+
+@verbinclude lib/controllers/notice_board.dart
+*/
+
+/** @page ble_app_3 lib/controllers/send_mission_tracker.dart
+
+清掃指示の送信と応答を追跡し、処理状態を管理する。
+
+@verbinclude lib/controllers/send_mission_tracker.dart
+*/
+
+/** @page ble_app_4 lib/main.dart
+
+Flutterを初期化し、地図選択とBLE操作の画面を組み立てる。
+
+@verbinclude lib/main.dart
+*/
+
+/** @page ble_app_5 lib/models/app_notice.dart
+
+画面に知らせる内容と通知の種類を保持する。
+
+@verbinclude lib/models/app_notice.dart
+*/
+
+/** @page ble_app_6 lib/models/cleaning_zone.dart
+
+清掃する領域の頂点列を保持し、送信データとして扱う。
+
+@verbinclude lib/models/cleaning_zone.dart
+*/
+
+/** @page ble_app_7 lib/models/initial_pose.dart
+
+地図上で指定した機体の初期位置と向きを保持する。
+
+@verbinclude lib/models/initial_pose.dart
+*/
+
+/** @page ble_app_8 lib/models/map_config.dart
+
+地図画像と座標変換に必要な設定を保持する。
+
+@verbinclude lib/models/map_config.dart
+*/
+
+/** @page ble_app_9 lib/models/map_edit_mode.dart
+
+地図で初期姿勢を編集するか清掃範囲を編集するかを表す。
+
+@verbinclude lib/models/map_edit_mode.dart
+*/
+
+/** @page ble_app_10 lib/models/map_geometry.dart
+
+地図画像と実空間の座標を対応させる基準値を定義する。
+
+@verbinclude lib/models/map_geometry.dart
+*/
+
+/** @page ble_app_11 lib/models/send_button_state.dart
+
+送信ボタンの表示と操作可否を表す。
+
+@verbinclude lib/models/send_button_state.dart
+*/
+
+/** @page ble_app_12 lib/services/ble_adapter.dart
+
+BLE通信ライブラリとアプリの間の共通インターフェースを定義する。
+
+@verbinclude lib/services/ble_adapter.dart
+*/
+
+/** @page ble_app_13 lib/services/ble_connection.dart
+
+BLE機器との接続状態を保持し、接続操作の窓口を提供する。
+
+@verbinclude lib/services/ble_connection.dart
+*/
+
+/** @page ble_app_14 lib/services/ble_protocol.dart
+
+BLEで送るデータの形式と通信上の識別情報を定義する。
+
+@verbinclude lib/services/ble_protocol.dart
+*/
+
+/** @page ble_app_15 lib/services/ble_service.dart
+
+BLE通信を使って初期姿勢や清掃指示を送信する。
+
+@verbinclude lib/services/ble_service.dart
+*/
+
+/** @page ble_app_16 lib/services/flutter_blue_plus_adapter.dart
+
+flutter_blue_plusを使ってBLEの探索・接続・通信を行う。
+
+@verbinclude lib/services/flutter_blue_plus_adapter.dart
+*/
+
+/** @page ble_app_17 lib/services/initial_pose_controller.dart
+
+地図上の操作から初期位置と向きを更新する。
+
+@verbinclude lib/services/initial_pose_controller.dart
+*/
+
+/** @page ble_app_18 lib/services/map_config_repository.dart
+
+地図の座標設定を保存し、読み出す。
+
+@verbinclude lib/services/map_config_repository.dart
+*/
+
+/** @page ble_app_19 lib/services/map_image_storage.dart
+
+地図画像を端末に保存し、読み出す。
+
+@verbinclude lib/services/map_image_storage.dart
+*/
+
+/** @page ble_app_20 lib/services/map_selection_controller.dart
+
+地図上で選択された範囲と編集状態を管理する。
+
+@verbinclude lib/services/map_selection_controller.dart
+*/
+
+/** @page ble_app_21 lib/services/permission_gateway.dart
+
+権限処理を呼び出す共通の窓口を定義する。
+
+@verbinclude lib/services/permission_gateway.dart
+*/
+
+/** @page ble_app_22 lib/services/permission_service.dart
+
+アプリが必要とする権限の確認・要求をまとめる。
+
+@verbinclude lib/services/permission_service.dart
+*/
+
+/** @page ble_app_23 lib/theme/app_colors.dart
+
+アプリで共通に使う表示色を定義する。
+
+@verbinclude lib/theme/app_colors.dart
+*/
+
+/** @page ble_app_24 lib/theme/app_strings.dart
+
+画面に表示する共通の文言を定義する。
+
+@verbinclude lib/theme/app_strings.dart
+*/
+
+/** @page ble_app_25 lib/theme/pill_style.dart
+
+丸みのある操作部品の表示スタイルを定義する。
+
+@verbinclude lib/theme/pill_style.dart
+*/
+
+/** @page ble_app_26 lib/widgets/ble_status_indicator.dart
+
+BLEの接続状態を画面に表示する。
+
+@verbinclude lib/widgets/ble_status_indicator.dart
+*/
+
+/** @page ble_app_27 lib/widgets/ble_tabs.dart
+
+BLEに関連する画面のタブを構成する。
+
+@verbinclude lib/widgets/ble_tabs.dart
+*/
+
+/** @page ble_app_28 lib/widgets/bottom_send_action.dart
+
+画面下部に送信操作を表示する。
+
+@verbinclude lib/widgets/bottom_send_action.dart
+*/
+
+/** @page ble_app_29 lib/widgets/floating_action_controls.dart
+
+地図上に重ねる操作ボタンを表示する。
+
+@verbinclude lib/widgets/floating_action_controls.dart
+*/
+
+/** @page ble_app_30 lib/widgets/frosted_glass.dart
+
+背景をぼかした表示領域を作る。
+
+@verbinclude lib/widgets/frosted_glass.dart
+*/
+
+/** @page ble_app_31 lib/widgets/icon_tab_navigation.dart
+
+アイコンを使った画面の切替操作を表示する。
+
+@verbinclude lib/widgets/icon_tab_navigation.dart
+*/
+
+/** @page ble_app_32 lib/widgets/map_management_button.dart
+
+地図の管理画面を開く操作を表示する。
+
+@verbinclude lib/widgets/map_management_button.dart
+*/
+
+/** @page ble_app_33 lib/widgets/map_selection_actions.dart
+
+地図の選択範囲に対する操作を表示する。
+
+@verbinclude lib/widgets/map_selection_actions.dart
+*/
+
+/** @page ble_app_34 lib/widgets/map_selection_area.dart
+
+地図画像と選択範囲を表示し、利用者の地図操作を受け取る。
+
+@verbinclude lib/widgets/map_selection_area.dart
+*/
+
+/** @page ble_app_35 lib/widgets/mission_send_button.dart
+
+清掃指示の送信ボタンと処理状態を表示する。
+
+@verbinclude lib/widgets/mission_send_button.dart
+*/
+
+/** @page ble_app_36 lib/widgets/permission_settings_button.dart
+
+必要な権限を設定する操作を表示する。
+
+@verbinclude lib/widgets/permission_settings_button.dart
+*/
+
+/** @page ble_app_37 lib/widgets/polygon_form.dart
+
+清掃範囲の多角形を入力・編集する表示を提供する。
+
+@verbinclude lib/widgets/polygon_form.dart
+*/
+
+/** @page ble_app_38 lib/widgets/status_notification_bar.dart
+
+処理の状態と通知を画面に表示する。
+
+@verbinclude lib/widgets/status_notification_bar.dart
+*/
+
+/** @page ble_app_39 test/ble_home_controller_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/ble_home_controller_test.dart
+*/
+
+/** @page ble_app_40 test/ble_service_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/ble_service_test.dart
+*/
+
+/** @page ble_app_41 test/ble_values_tab_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/ble_values_tab_test.dart
+*/
+
+/** @page ble_app_42 test/initial_pose_controller_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/initial_pose_controller_test.dart
+*/
+
+/** @page ble_app_43 test/map_config_repository_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/map_config_repository_test.dart
+*/
+
+/** @page ble_app_44 test/map_management_button_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/map_management_button_test.dart
+*/
+
+/** @page ble_app_45 test/map_selection_area_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/map_selection_area_test.dart
+*/
+
+/** @page ble_app_46 test/mission_send_button_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/mission_send_button_test.dart
+*/
+
+/** @page ble_app_47 test/notice_board_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/notice_board_test.dart
+*/
+
+/** @page ble_app_48 test/send_mission_tracker_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/send_mission_tracker_test.dart
+*/
+
+/** @page ble_app_49 test/status_notification_bar_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/status_notification_bar_test.dart
+*/
+
+/** @page ble_app_50 test/widget_test.dart
+
+入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
+
+@verbinclude test/widget_test.dart
+*/

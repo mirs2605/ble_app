@@ -2,7 +2,7 @@
 
 最終確認: 2026-10-23（`main` / 53cb65c 時点のコードで確認）
 
-未反映: `feature/six-point-range`（6点範囲・PC シミュレーション・`ros2_ws/`）は main にまだマージされていない。マージ後に `/project-map` で反映する。
+未反映: `feature/six-point-range`（6点範囲）は main にまだマージされていない。マージ後に `/project-map` で反映する。
 
 ## 概要
 

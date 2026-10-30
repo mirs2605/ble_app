@@ -93,7 +93,7 @@ abstract class BleAdapter {
   Future<void> dispose();
 }
 
-/// Optional response support for write-only BLE servers.
+/// 書き込み専用のBLEサーバーに対し、必要に応じて応答を扱うための機能。
 abstract interface class BleResponseCapability {
   bool get hasReadableResponse;
 }
