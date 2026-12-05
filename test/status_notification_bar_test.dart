@@ -6,9 +6,7 @@ import 'package:mirs_ble_app/widgets/status_notification_bar.dart';
 Widget buildBar(String? message) {
   return MaterialApp(
     home: Scaffold(
-      body: Center(
-        child: StatusNotificationBar(message: message),
-      ),
+      body: Center(child: StatusNotificationBar(message: message)),
     ),
   );
 }
@@ -17,7 +15,7 @@ Size barSize(WidgetTester tester) =>
     tester.getSize(find.byType(StatusNotificationBar));
 
 void main() {
-  testWidgets('文言の長さに合わせて伸縮し省略しない', (tester) async {
+  testWidgets('表示文言を更新すると幅が伸縮する', (tester) async {
     await tester.pumpWidget(buildBar('短い'));
     await tester.pumpAndSettle();
     final narrow = barSize(tester).width;
@@ -27,7 +25,7 @@ void main() {
     await tester.pumpAndSettle();
     final wide = barSize(tester).width;
     expect(wide, greaterThan(narrow));
-    // 省略記号にならず全文表示される。
+    // Textに渡す文言も更新される。
     expect(find.text('少し長いメッセージです'), findsOneWidget);
 
     await tester.pumpWidget(buildBar('短い'));

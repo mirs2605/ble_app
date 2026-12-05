@@ -31,6 +31,7 @@ class FakeBleAdapter implements BleAdapter {
   bool payloadSizeFails = false;
   List<List<int>>? written;
   Completer<void>? gateWrite;
+  BleAdapterException? writeError;
   List<int> response = const [65, 67, 75];
   BleAdapterException? readError;
 
@@ -82,6 +83,7 @@ class FakeBleAdapter implements BleAdapter {
   @override
   Future<void> writeChunks(List<List<int>> chunks) async {
     writeCalls++;
+    if (writeError != null) throw writeError!;
     if (gateWrite != null) await gateWrite!.future;
     written = chunks;
   }
@@ -121,7 +123,8 @@ BleService buildService(
   );
 }
 
-Future<void> flushAsync() => Future<void>.delayed(const Duration(milliseconds: 10));
+Future<void> flushAsync() =>
+    Future<void>.delayed(const Duration(milliseconds: 10));
 
 void main() {
   test('Bluetooth OFFでエラーになる', () async {
@@ -175,7 +178,11 @@ void main() {
 
     await service.scanAndConnect();
 
-    expect(statuses, [BleStatus.scanning, BleStatus.connecting, BleStatus.connected]);
+    expect(statuses, [
+      BleStatus.scanning,
+      BleStatus.connecting,
+      BleStatus.connected,
+    ]);
     expect(logs.any((l) => l.contains('接続成功')), isTrue);
     expect(logs.any((l) => l.contains('MTU')), isTrue);
   });
@@ -289,6 +296,29 @@ void main() {
 
     expect(sent, isFalse);
     expect(adapter.writeCalls, 0);
+  });
+
+  test('書き込み失敗では応答を読まず再接続まで送信を拒否する', () async {
+    final adapter = FakeBleAdapter()
+      ..writeError = const BleAdapterException(BleAdapterFailure.writeFailed);
+    final statuses = <BleStatus>[];
+    final service = buildService(adapter, [], statuses);
+    addTearDown(service.dispose);
+    const mission = CleaningZoneMission(polygon: _quad);
+
+    await service.scanAndConnect();
+    expect(await service.sendCleaningZone(mission), isFalse);
+    expect(statuses.last, BleStatus.error);
+    expect(adapter.readCalls, 0);
+
+    adapter.writeError = null;
+    expect(await service.sendCleaningZone(mission), isFalse);
+    expect(adapter.writeCalls, 1);
+
+    await service.scanAndConnect();
+    expect(await service.sendCleaningZone(mission), isTrue);
+    expect(adapter.writeCalls, 2);
+    expect(adapter.readCalls, 1);
   });
 
   test('応答拒否でエラーになる', () async {

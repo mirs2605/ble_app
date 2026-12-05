@@ -31,35 +31,32 @@ void main() {
   testWidgets('地図選択の確定でフォームが同期される', (tester) async {
     await tester.pumpWidget(buildTab());
 
-    // 清掃範囲フォームの最初のX座標は初期値 1.0
-    final initialX = tester
-        .widgetList<TextFormField>(find.byType(TextFormField))
-        .firstWhere(
-          (w) => w.controller?.text == '1.0',
-          orElse: () => throw StateError('X=1.0 フィールドが見つかりません'),
-        );
-    expect(initialX.controller!.text, '1.0');
-
+    const selection = [
+      MapPoint(x: 2, y: 1),
+      MapPoint(x: 3.5, y: 1.25),
+      MapPoint(x: 5, y: 2.5),
+      MapPoint(x: 4.75, y: 4),
+      MapPoint(x: 3.25, y: 4.5),
+      MapPoint(x: 1.5, y: 3),
+    ];
+    List<MapPoint>? sent;
     await tester.pumpWidget(
       buildTab(
-        selection: const [
-          MapPoint(x: 2, y: 2),
-          MapPoint(x: 3.5, y: 2),
-          MapPoint(x: 5, y: 3),
-          MapPoint(x: 5, y: 4),
-          MapPoint(x: 3.5, y: 4),
-          MapPoint(x: 2, y: 3),
-        ],
+        selection: selection,
+        onSendPolygon: (polygon) => sent = polygon,
       ),
     );
 
-    // 同期後は 2.00 になる。
-    final updatedX = tester
+    final fields = tester
         .widgetList<TextFormField>(find.byType(TextFormField))
-        .firstWhere(
-          (w) => w.controller?.text == '2.00',
-          orElse: () => throw StateError('X=2.00 フィールドが見つかりません'),
-        );
-    expect(updatedX.controller!.text, '2.00');
+        .toList();
+    expect(fields, hasLength(selection.length * 2));
+    for (var i = 0; i < selection.length; i++) {
+      expect(double.parse(fields[i * 2].controller!.text), selection[i].x);
+      expect(double.parse(fields[i * 2 + 1].controller!.text), selection[i].y);
+    }
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump();
+    expect(sent, selection);
   });
 }
