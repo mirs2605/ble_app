@@ -37,7 +37,13 @@ class MapConfig {
       imageWidth.isFinite &&
       imageWidth > 0 &&
       imageHeight.isFinite &&
-      imageHeight > 0;
+      imageHeight > 0 &&
+      widthMeters.isFinite &&
+      widthMeters > 0 &&
+      heightMeters.isFinite &&
+      heightMeters > 0 &&
+      aspectRatio.isFinite &&
+      aspectRatio > 0;
 
   MapConfig copyWith({int? id}) => MapConfig(
     id: id ?? this.id,
@@ -61,16 +67,36 @@ class MapConfig {
     'image_height': imageHeight,
   };
 
-  factory MapConfig.fromMap(Map<String, dynamic> map) => MapConfig(
-    id: map['id'] as int?,
-    name: map['name'] as String,
-    assetPath: map['asset_path'] as String,
-    resolution: (map['resolution'] as num).toDouble(),
-    originX: (map['origin_x'] as num).toDouble(),
-    originY: (map['origin_y'] as num).toDouble(),
-    imageWidth: (map['image_width'] as num).toDouble(),
-    imageHeight: (map['image_height'] as num).toDouble(),
-  );
+  factory MapConfig.fromMap(Map<String, dynamic> map) {
+    final id = map['id'];
+    final name = map['name'];
+    final assetPath = map['asset_path'];
+    final resolution = map['resolution'];
+    final originX = map['origin_x'];
+    final originY = map['origin_y'];
+    final imageWidth = map['image_width'];
+    final imageHeight = map['image_height'];
+    if ((id != null && id is! int) ||
+        name is! String ||
+        assetPath is! String ||
+        resolution is! num ||
+        originX is! num ||
+        originY is! num ||
+        imageWidth is! num ||
+        imageHeight is! num) {
+      throw const FormatException('Invalid MapConfig row');
+    }
+    return MapConfig(
+      id: id as int?,
+      name: name,
+      assetPath: assetPath,
+      resolution: resolution.toDouble(),
+      originX: originX.toDouble(),
+      originY: originY.toDouble(),
+      imageWidth: imageWidth.toDouble(),
+      imageHeight: imageHeight.toDouble(),
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

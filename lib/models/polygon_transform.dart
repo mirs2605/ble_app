@@ -26,6 +26,12 @@ abstract final class PolygonTransform {
     return (p - projection).distance;
   }
 
+  static bool _isValidSize(Size size) =>
+      size.width.isFinite &&
+      size.width > 0 &&
+      size.height.isFinite &&
+      size.height > 0;
+
   /// [localPosition] から [tolerance] 以内にある最も近い頂点のインデックスを返す。
   static int? hitVertex(
     List<MapPoint> polygon,
@@ -34,14 +40,21 @@ abstract final class PolygonTransform {
     MapConfig? config,
     double tolerance = defaultHitTolerance,
   }) {
-    if (polygon.length < CleaningZoneMission.minPoints) return null;
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        !_isValidSize(size) ||
+        !tolerance.isFinite ||
+        tolerance < 0 ||
+        !localPosition.dx.isFinite ||
+        !localPosition.dy.isFinite) {
+      return null;
+    }
 
     int? closestIndex;
     var closestDistance = tolerance;
     for (int i = 0; i < polygon.length; i++) {
       final point = MapGeometry.toScreenPoint(polygon[i], size, config);
       final distance = (point - localPosition).distance;
-      if (distance < closestDistance) {
+      if (distance <= closestDistance) {
         closestDistance = distance;
         closestIndex = i;
       }
@@ -57,7 +70,14 @@ abstract final class PolygonTransform {
     MapConfig? config,
     double tolerance = defaultHitTolerance,
   }) {
-    if (polygon.length < CleaningZoneMission.minPoints) return null;
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        !_isValidSize(size) ||
+        !tolerance.isFinite ||
+        tolerance < 0 ||
+        !localPosition.dx.isFinite ||
+        !localPosition.dy.isFinite) {
+      return null;
+    }
 
     int? closestEdge;
     var closestDistance = tolerance;
@@ -66,7 +86,7 @@ abstract final class PolygonTransform {
       final a = MapGeometry.toScreenPoint(polygon[i], size, config);
       final b = MapGeometry.toScreenPoint(polygon[(i + 1) % n], size, config);
       final distance = distanceToSegment(localPosition, a, b);
-      if (distance < closestDistance) {
+      if (distance <= closestDistance) {
         closestDistance = distance;
         closestEdge = i;
       }
@@ -115,11 +135,19 @@ abstract final class PolygonTransform {
     Offset deltaMeters, [
     MapConfig? config,
   ]) {
-    if (points.isEmpty) return Offset.zero;
+    if (points.isEmpty ||
+        !deltaMeters.dx.isFinite ||
+        !deltaMeters.dy.isFinite ||
+        points.any((p) => !p.x.isFinite || !p.y.isFinite)) {
+      return Offset.zero;
+    }
     final ox = config?.originX ?? MapGeometry.originX;
     final oy = config?.originY ?? MapGeometry.originY;
     final wm = config?.widthMeters ?? MapGeometry.widthMeters;
     final hm = config?.heightMeters ?? MapGeometry.heightMeters;
+    if (!wm.isFinite || wm <= 0 || !hm.isFinite || hm <= 0) {
+      return Offset.zero;
+    }
 
     final minX = points.map((p) => p.x).reduce(math.min);
     final maxX = points.map((p) => p.x).reduce(math.max);
@@ -145,6 +173,13 @@ abstract final class PolygonTransform {
     Size size, [
     MapConfig? config,
   ]) {
+    if (vertexIndex < 0 ||
+        vertexIndex >= polygon.length ||
+        !_isValidSize(size) ||
+        !localPosition.dx.isFinite ||
+        !localPosition.dy.isFinite) {
+      return List<MapPoint>.from(polygon);
+    }
     final next = List<MapPoint>.from(polygon);
     next[vertexIndex] = MapGeometry.fromLocal(localPosition, size, config);
     return next;
@@ -158,10 +193,13 @@ abstract final class PolygonTransform {
     Size size, [
     MapConfig? config,
   ]) {
-    if (polygon.length < CleaningZoneMission.minPoints) {
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        edgeIndex < 0 ||
+        edgeIndex >= polygon.length ||
+        !_isValidSize(size)) {
       return List<MapPoint>.from(polygon);
     }
-    final i = edgeIndex % polygon.length;
+    final i = edgeIndex;
     final j = (i + 1) % polygon.length;
     final deltaMeters = MapGeometry.screenDeltaToMeters(
       screenDelta,
@@ -216,11 +254,17 @@ abstract final class PolygonTransform {
     required Size size,
     MapConfig? config,
   }) {
-    if (polygon.length < CleaningZoneMission.minPoints) {
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        handleIndex < 0 ||
+        handleIndex >= polygon.length ||
+        !_isValidSize(size) ||
+        !currentLocal.dx.isFinite ||
+        !currentLocal.dy.isFinite) {
       return List<MapPoint>.from(polygon);
     }
-    final handleVertex = polygon[handleIndex % polygon.length];
-    final startPoint = startLocal != null
+    final handleVertex = polygon[handleIndex];
+    final startPoint =
+        startLocal != null && startLocal.dx.isFinite && startLocal.dy.isFinite
         ? MapGeometry.fromLocal(startLocal, size, config)
         : handleVertex;
     final currentPoint = MapGeometry.fromLocal(currentLocal, size, config);
@@ -235,20 +279,34 @@ abstract final class PolygonTransform {
   }
 
   /// [center] を基準に [polygon] を [rawScale] 倍した頂点列を返す。
-  /// 全頂点が地図範囲内に収まり、最小サイズを下回らないよう倍率を制限する。
+  /// 全頂点が地図範囲内に収まり、最小サイズ・最小面積を下回らないよう倍率を制限する。
   static List<MapPoint> scaleAround(
     List<MapPoint> polygon,
     MapPoint center,
     double rawScale, [
     MapConfig? config,
   ]) {
-    if (polygon.length < CleaningZoneMission.minPoints) {
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        !rawScale.isFinite ||
+        rawScale <= 0 ||
+        !center.x.isFinite ||
+        !center.y.isFinite ||
+        polygon.any((p) => !p.x.isFinite || !p.y.isFinite)) {
       return List<MapPoint>.from(polygon);
     }
     final ox = config?.originX ?? MapGeometry.originX;
     final oy = config?.originY ?? MapGeometry.originY;
     final wm = config?.widthMeters ?? MapGeometry.widthMeters;
     final hm = config?.heightMeters ?? MapGeometry.heightMeters;
+    if (!wm.isFinite || wm <= 0 || !hm.isFinite || hm <= 0) {
+      return List<MapPoint>.from(polygon);
+    }
+    if (center.x < ox ||
+        center.x > ox + wm ||
+        center.y < oy ||
+        center.y > oy + hm) {
+      return List<MapPoint>.from(polygon);
+    }
 
     var maxInitialRadius = 0.0;
     var maxScale = double.infinity;
@@ -258,14 +316,14 @@ abstract final class PolygonTransform {
       final r = math.sqrt(dx * dx + dy * dy);
       if (r > maxInitialRadius) maxInitialRadius = r;
 
-      if (dx > 1e-9) {
+      if (dx > 0) {
         maxScale = math.min(maxScale, (ox + wm - center.x) / dx);
-      } else if (dx < -1e-9) {
+      } else if (dx < 0) {
         maxScale = math.min(maxScale, (ox - center.x) / dx);
       }
-      if (dy > 1e-9) {
+      if (dy > 0) {
         maxScale = math.min(maxScale, (oy + hm - center.y) / dy);
-      } else if (dy < -1e-9) {
+      } else if (dy < 0) {
         maxScale = math.min(maxScale, (oy - center.y) / dy);
       }
     }
@@ -274,18 +332,35 @@ abstract final class PolygonTransform {
       return List<MapPoint>.from(polygon);
     }
 
-    final minScale = math.min(1.0, minRadiusMeters / maxInitialRadius);
+    var minScale = math.min(1.0, minRadiusMeters / maxInitialRadius);
+    final initialArea = _polygonArea(polygon);
+    if (initialArea >= CleaningZoneMission.minArea) {
+      final minAreaScale = math.sqrt(
+        (CleaningZoneMission.minArea * 1.001) / initialArea,
+      );
+      minScale = math.max(minScale, math.min(1.0, minAreaScale));
+    }
     final effectiveMin = math.min(minScale, maxScale);
     final scale = rawScale.clamp(effectiveMin, maxScale);
 
     return polygon
         .map(
           (q) => MapPoint(
-            x: center.x + (q.x - center.x) * scale,
-            y: center.y + (q.y - center.y) * scale,
+            x: (center.x + (q.x - center.x) * scale).clamp(ox, ox + wm),
+            y: (center.y + (q.y - center.y) * scale).clamp(oy, oy + hm),
           ),
         )
         .toList();
+  }
+
+  static double _polygonArea(List<MapPoint> pts) {
+    var area = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      final a = pts[i];
+      final b = pts[(i + 1) % pts.length];
+      area += a.x * b.y - b.x * a.y;
+    }
+    return (area / 2).abs();
   }
 
   static double _distance(MapPoint a, MapPoint b) {

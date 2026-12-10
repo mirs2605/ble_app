@@ -22,16 +22,25 @@ class MapGeometry {
 
   static double computeMapHeight(double width, [MapConfig? config]) {
     final aspect = config?.aspectRatio ?? imageAspectRatio;
+    if (!width.isFinite || width <= 0 || !aspect.isFinite || aspect <= 0) {
+      return 0.0;
+    }
     return width / aspect;
   }
 
   /// Returns the largest map rectangle that fits without changing the image
   /// aspect ratio.
   static Size fitWithin(Size available, [MapConfig? config]) {
-    if (available.width <= 0 || available.height <= 0) {
+    if (!available.width.isFinite ||
+        !available.height.isFinite ||
+        available.width <= 0 ||
+        available.height <= 0) {
       return Size.zero;
     }
     final aspect = config?.aspectRatio ?? imageAspectRatio;
+    if (!aspect.isFinite || aspect <= 0) {
+      return Size.zero;
+    }
     final widthFromHeight = available.height * aspect;
     if (widthFromHeight <= available.width) {
       return Size(widthFromHeight, available.height);
@@ -44,6 +53,16 @@ class MapGeometry {
     final oy = config?.originY ?? originY;
     final wm = config?.widthMeters ?? widthMeters;
     final hm = config?.heightMeters ?? heightMeters;
+    if (!point.x.isFinite ||
+        !point.y.isFinite ||
+        !size.width.isFinite ||
+        !size.height.isFinite ||
+        !wm.isFinite ||
+        wm <= 0 ||
+        !hm.isFinite ||
+        hm <= 0) {
+      return Offset.zero;
+    }
     final x = ((point.x - ox) / wm) * size.width;
     final y = size.height - ((point.y - oy) / hm) * size.height;
     return Offset(x, y);
@@ -58,6 +77,18 @@ class MapGeometry {
     final oy = config?.originY ?? originY;
     final wm = config?.widthMeters ?? widthMeters;
     final hm = config?.heightMeters ?? heightMeters;
+    if (!size.width.isFinite ||
+        size.width <= 0 ||
+        !size.height.isFinite ||
+        size.height <= 0 ||
+        !localPosition.dx.isFinite ||
+        !localPosition.dy.isFinite ||
+        !wm.isFinite ||
+        wm <= 0 ||
+        !hm.isFinite ||
+        hm <= 0) {
+      return MapPoint(x: ox, y: oy);
+    }
     final xRatio = (localPosition.dx / size.width).clamp(0.0, 1.0);
     final yRatio = (localPosition.dy / size.height).clamp(0.0, 1.0);
     final x = ox + xRatio * wm;
@@ -90,7 +121,15 @@ class MapGeometry {
     MapConfig? config,
     int vertexCount = freehandPolygonVertexCount,
   ]) {
-    if (path.length < 2) return null;
+    if (path.length < 2 ||
+        vertexCount < CleaningZoneMission.minPoints ||
+        !size.width.isFinite ||
+        size.width <= 0 ||
+        !size.height.isFinite ||
+        size.height <= 0 ||
+        path.any((p) => !p.dx.isFinite || !p.dy.isFinite)) {
+      return null;
+    }
     const circumscriptionScale = 1.05;
 
     final center =
@@ -158,7 +197,7 @@ class MapGeometry {
       final angleB = math.atan2(b.dy - center.dy, b.dx - center.dx);
       return angleA.compareTo(angleB);
     });
-    return vertices
+    final scaled = vertices
         .map(
           (point) => fromLocal(
             center + (point - center) * circumscriptionScale,
@@ -167,6 +206,15 @@ class MapGeometry {
           ),
         )
         .toList();
+    if (CleaningZoneMission(polygon: scaled).isValid) {
+      return scaled;
+    }
+    // 外接拡大後のクランプで自己交差・重複が生じた場合は等倍へフォールバックし、
+    // それでも不正なら null を返して不正ポリゴンを出力しない。
+    final unscaled = vertices
+        .map((point) => fromLocal(point, size, config))
+        .toList();
+    return CleaningZoneMission(polygon: unscaled).isValid ? unscaled : null;
   }
 
   /// 既存の多角形 [polygon] の形状を保ったまま、頂点数を [vertexCount] に変更する。
@@ -177,16 +225,21 @@ class MapGeometry {
     List<MapPoint> polygon,
     int vertexCount,
   ) {
-    if (polygon.length < CleaningZoneMission.minPoints ||
+    final open = List<MapPoint>.from(polygon);
+    if (open.length > 1 && open.first == open.last) {
+      open.removeLast();
+    }
+    if (open.length < CleaningZoneMission.minPoints ||
         vertexCount < CleaningZoneMission.minPoints ||
-        polygon.length == vertexCount) {
-      return List<MapPoint>.from(polygon);
+        open.length == vertexCount ||
+        open.any((p) => !p.x.isFinite || !p.y.isFinite)) {
+      return open;
     }
 
-    final m = polygon.length;
+    final m = open.length;
     final lengths = List<double>.generate(m, (i) {
-      final a = polygon[i];
-      final b = polygon[(i + 1) % m];
+      final a = open[i];
+      final b = open[(i + 1) % m];
       final dx = b.x - a.x;
       final dy = b.y - a.y;
       return math.sqrt(dx * dx + dy * dy);
@@ -209,8 +262,8 @@ class MapGeometry {
       }
       final result = <MapPoint>[];
       for (var i = 0; i < m; i++) {
-        final a = polygon[i];
-        final b = polygon[(i + 1) % m];
+        final a = open[i];
+        final b = open[(i + 1) % m];
         result.add(a);
         final k = splits[i];
         for (var j = 1; j <= k; j++) {
@@ -224,7 +277,7 @@ class MapGeometry {
     }
 
     final perimeter = lengths.fold<double>(0, (sum, len) => sum + len);
-    if (perimeter <= 0) return List<MapPoint>.from(polygon);
+    if (!perimeter.isFinite || perimeter <= 0) return open;
 
     final step = perimeter / vertexCount;
     final sampled = <MapPoint>[];
@@ -233,8 +286,8 @@ class MapGeometry {
       for (var i = 0; i < m; i++) {
         final len = lengths[i];
         if (target <= len || i == m - 1) {
-          final a = polygon[i];
-          final b = polygon[(i + 1) % m];
+          final a = open[i];
+          final b = open[(i + 1) % m];
           final t = len > 0 ? (target / len).clamp(0.0, 1.0) : 0.0;
           sampled.add(
             MapPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t),
@@ -243,6 +296,11 @@ class MapGeometry {
         }
         target -= len;
       }
+    }
+    // 頂点削減で自己交差・面積ゼロが生じた場合は有効な元ポリゴンを維持する。
+    if (CleaningZoneMission(polygon: open).isValid &&
+        !CleaningZoneMission(polygon: sampled).isValid) {
+      return open;
     }
     return sampled;
   }
@@ -253,9 +311,19 @@ class MapGeometry {
     Size size, [
     MapConfig? config,
   ]) {
-    if (size.width <= 0 || size.height <= 0) return Offset.zero;
+    if (!size.width.isFinite ||
+        size.width <= 0 ||
+        !size.height.isFinite ||
+        size.height <= 0 ||
+        !screenDelta.dx.isFinite ||
+        !screenDelta.dy.isFinite) {
+      return Offset.zero;
+    }
     final wm = config?.widthMeters ?? widthMeters;
     final hm = config?.heightMeters ?? heightMeters;
+    if (!wm.isFinite || wm <= 0 || !hm.isFinite || hm <= 0) {
+      return Offset.zero;
+    }
     return Offset(
       (screenDelta.dx / size.width) * wm,
       -(screenDelta.dy / size.height) * hm,
