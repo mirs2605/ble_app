@@ -8,6 +8,24 @@ import 'package:mirs_ble_app/models/shape_template.dart';
 import 'package:mirs_ble_app/services/map_selection_controller.dart';
 
 void main() {
+  test('基本図形（正方形・長方形・三角形・六角形・円）がテンプレート一覧に含まれる', () {
+    expect(
+      ShapeTemplate.all,
+      containsAllInOrder([
+        ShapeTemplate.square,
+        ShapeTemplate.rectangle,
+        ShapeTemplate.triangle,
+        ShapeTemplate.hexagon,
+        ShapeTemplate.circle,
+      ]),
+    );
+    expect(ShapeTemplate.square.vertexCount, 4);
+    expect(ShapeTemplate.rectangle.vertexCount, 4);
+    expect(ShapeTemplate.triangle.vertexCount, 3);
+    expect(ShapeTemplate.hexagon.vertexCount, 6);
+    expect(ShapeTemplate.circle.vertexCount, 12);
+  });
+
   for (final template in ShapeTemplate.all) {
     group(template.label, () {
       test('頂点数が上限以内で、送信検証を通る', () {

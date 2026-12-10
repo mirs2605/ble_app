@@ -40,6 +40,15 @@ class ShapeTemplate {
         .toList();
   }
 
+  /// 単位円に内接する正 [sides] 角形。先端を真上に向ける。
+  static List<MapPoint> _regularPolygon(int sides) {
+    final step = math.pi * 2 / sides;
+    return List<MapPoint>.generate(sides, (i) {
+      final angle = math.pi / 2 + i * step;
+      return MapPoint(x: math.cos(angle), y: math.sin(angle));
+    });
+  }
+
   /// 外側 [points] 個の頂点と内側 [points] 個の頂点を交互に並べた星形。
   /// 先端を真上に向ける。
   static List<MapPoint> _star(int points, double innerRatio) {
@@ -53,6 +62,51 @@ class ShapeTemplate {
 
   static List<MapPoint> _fromPairs(List<List<double>> pairs) =>
       pairs.map((p) => MapPoint(x: p[0], y: p[1])).toList();
+
+  /// 正方形（4角形）。
+  static final ShapeTemplate square = ShapeTemplate._(
+    'square',
+    '正方形',
+    _fromPairs([
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]),
+  );
+
+  /// 長方形（4角形・横長）。廊下や部屋の清掃に合わせやすい比率。
+  static final ShapeTemplate rectangle = ShapeTemplate._(
+    'rectangle',
+    '長方形',
+    _fromPairs([
+      [-1, -0.6],
+      [1, -0.6],
+      [1, 0.6],
+      [-1, 0.6],
+    ]),
+  );
+
+  /// 正三角形（3角形）。
+  static final ShapeTemplate triangle = ShapeTemplate._(
+    'triangle',
+    '三角形',
+    _regularPolygon(3),
+  );
+
+  /// 正六角形（6角形）。
+  static final ShapeTemplate hexagon = ShapeTemplate._(
+    'hexagon',
+    '六角形',
+    _regularPolygon(6),
+  );
+
+  /// 円（正12角形で近似）。
+  static final ShapeTemplate circle = ShapeTemplate._(
+    'circle',
+    '円',
+    _regularPolygon(12),
+  );
 
   /// 五芒星の外形（凹10角形）。
   static final ShapeTemplate star = ShapeTemplate._(
@@ -141,6 +195,11 @@ class ShapeTemplate {
   );
 
   static final List<ShapeTemplate> all = <ShapeTemplate>[
+    square,
+    rectangle,
+    triangle,
+    hexagon,
+    circle,
     star,
     fourPointStar,
     hexagram,
