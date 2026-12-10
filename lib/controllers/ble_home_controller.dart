@@ -403,7 +403,9 @@ class BleHomeController extends ChangeNotifier {
       // 送信中はBTアイコンを反応させない。送信表示は送信ボタンと
       // 独立通知バー側に任せ、接続表示は維持する。
       // 地図受信や予定同期など背景転送中のみ清掃送信ボタンの汚染を避ける。
-      final backgroundTransfer = (_robotMapReceiver?.busy ?? false);
+      final backgroundTransfer =
+          (_robotMapReceiver?.busy ?? false) ||
+          (_scheduleCoordinator?.isSyncing ?? false);
       if (!backgroundTransfer) {
         _sendTracker.markSending();
       }

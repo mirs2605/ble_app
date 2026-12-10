@@ -133,6 +133,84 @@ void main() {
       expect(edited.enabled, isFalse);
       expect(edited.hour, 9);
     });
+
+    test('hashCodeは曜日順序に依存せず、墓標同士は残骸フィールド違いでも一致しtoJsonは省略形式になる', () {
+      final e1 = _entry('a', weekdays: {1, 3, 5});
+      final e2 = _entry('a', weekdays: {5, 1, 3});
+      expect(e1, e2);
+      expect(e1.hashCode, e2.hashCode);
+
+      final localTombstone = _entry('gone', revision: 3).edited(deleted: true);
+      final wireTombstone = ScheduleEntry.fromJson({
+        'id': 'gone',
+        'revision': 4,
+        'deleted': true,
+      });
+      expect(localTombstone, wireTombstone);
+      expect(localTombstone.hashCode, wireTombstone.hashCode);
+
+      final tombstoneJson = wireTombstone.toJson();
+      expect(tombstoneJson.containsKey('weekdays'), isFalse);
+      expect(tombstoneJson.containsKey('polygon'), isFalse);
+    });
+
+    test('fromJsonは不正な型(frame_id/polygon要素/weekdays/bool)でFormatExceptionを投げる', () {
+      for (final bad in [
+        {..._entry('a').toJson(), 'frame_id': 123},
+        {
+          ..._entry('a').toJson(),
+          'polygon': ['not-a-map'],
+        },
+        {
+          ..._entry('a').toJson(),
+          'weekdays': [1, 'bad'],
+        },
+        {
+          ..._entry('a').toJson(),
+          'weekdays': [3, 1],
+        },
+        {..._entry('a').toJson(), 'deleted': 'true'},
+        {..._entry('a').toJson(), 'enabled': 'false'},
+      ]) {
+        expect(() => ScheduleEntry.fromJson(bad), throwsFormatException);
+      }
+    });
+
+    test('500バイトを超える予定は無効と判定され、createは座標を丸めて12頂点でも収まる', () {
+      final hugePolygon = List.generate(
+        20,
+        (i) => MapPoint(
+          x: 1.123456789012345 + i * 0.1,
+          y: (i.isEven ? 1.123456789012345 : 2.987654321098765),
+        ),
+      );
+      final tooBig = ScheduleEntry(
+        id: 'a' * 64,
+        revision: 1,
+        hour: 9,
+        minute: 30,
+        weekdays: ScheduleEntry.everyDay,
+        zone: CleaningZoneMission(polygon: hugePolygon),
+      );
+      expect(tooBig.isValid, isFalse);
+
+      // 12頂点の正十二角形（長い小数座標）も ScheduleEntry.create なら500B未満に収まる。
+      final dodecagon = List.generate(12, (i) {
+        final angle = i * 3.141592653589793 * 2 / 12;
+        return MapPoint(
+          x: 10.1234567890123 + 3.0 * (i == 0 ? 1.0 : (angle % 1.0 - 0.5)),
+          y: 20.9876543210987 + 3.0 * ((i + 3) % 12) * 0.1,
+        );
+      });
+      final created = ScheduleEntry.create(
+        id: '9f2c41d07a3b4e85a1c6b2d3e4f50718',
+        hour: 9,
+        minute: 30,
+        weekdays: ScheduleEntry.everyDay,
+        polygon: dodecagon,
+      );
+      expect(utf8.encode(jsonEncode(created.toJson())).length, lessThan(500));
+    });
   });
 
   group('planScheduleSync', () {
@@ -314,6 +392,23 @@ void main() {
 
       await service.scanAndConnect();
 
+      expect(await service.pullSchedules(), isNull);
+    });
+
+    test('index不一致や件数超過(33件)は不完全データとして取得失敗(null)にする', () async {
+      final adapter = FakeBleAdapter();
+      final service = build(adapter, []);
+      addTearDown(service.dispose);
+      adapter.responseQueue.addAll([
+        reply({'count': 2, 'index': 0, 'item': _entry('a').toJson()}),
+        reply({'count': 2, 'index': 0, 'item': _entry('a').toJson()}), // index不一致
+      ]);
+      await service.scanAndConnect();
+      expect(await service.pullSchedules(), isNull);
+
+      adapter.responseQueue.add(
+        reply({'count': 33, 'index': 0, 'item': _entry('a').toJson()}),
+      );
       expect(await service.pullSchedules(), isNull);
     });
 

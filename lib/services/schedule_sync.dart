@@ -20,12 +20,25 @@ class ScheduleSyncPlan {
 /// - 更新番号が同じで内容が違う行（別のスマホが同時に編集した等）:
 ///   ロボットを正とし、スマホの行を置き換える。
 /// 時計の差に左右されないよう、時刻は使わない。
+Map<String, ScheduleEntry> _indexByHighestRevision(
+  Iterable<ScheduleEntry> entries,
+) {
+  final map = <String, ScheduleEntry>{};
+  for (final e in entries) {
+    final prev = map[e.id];
+    if (prev == null || e.revision > prev.revision) {
+      map[e.id] = e;
+    }
+  }
+  return map;
+}
+
 ScheduleSyncPlan planScheduleSync(
   List<ScheduleEntry> local,
   List<ScheduleEntry> remote,
 ) {
-  final localById = {for (final e in local) e.id: e};
-  final remoteById = {for (final e in remote) e.id: e};
+  final localById = _indexByHighestRevision(local);
+  final remoteById = _indexByHighestRevision(remote);
   final toStore = <ScheduleEntry>[];
   final toPush = <ScheduleEntry>[];
 
@@ -73,14 +86,16 @@ class ScheduleSyncService {
     if (remote == null) return const ScheduleSyncResult(ok: false);
 
     final plan = planScheduleSync(await repository.all(), remote);
-    await repository.saveAll(plan.toStore);
+    final stored = await repository.saveAllIfNotOlder(plan.toStore);
 
     var pushed = 0;
-    for (final entry in plan.toPush) {
+    for (final planned in plan.toPush) {
+      // 送信直前に最新行を読み直し、同期中の編集・削除前の古いスナップショットを送らない。
+      final entry = await repository.get(planned.id) ?? planned;
       if (!await connection.pushSchedule(entry)) {
         return ScheduleSyncResult(
           ok: false,
-          stored: plan.toStore.length,
+          stored: stored,
           pushed: pushed,
         );
       }
@@ -88,7 +103,7 @@ class ScheduleSyncService {
     }
     return ScheduleSyncResult(
       ok: true,
-      stored: plan.toStore.length,
+      stored: stored,
       pushed: pushed,
     );
   }

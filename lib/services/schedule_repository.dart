@@ -67,8 +67,10 @@ class ScheduleRepository {
 
   /// 同じidの行を置き換えて保存する。
   Future<void> saveAll(Iterable<ScheduleEntry> entries) async {
+    final list = entries.toList();
+    if (list.isEmpty) return;
     final batch = _db.batch();
-    for (final entry in entries) {
+    for (final entry in list) {
       batch.insert(
         _table,
         entry.toMap(),
@@ -77,6 +79,60 @@ class ScheduleRepository {
     }
     await batch.commit(noResult: true);
   }
+
+  /// リモート由来の行をトランザクション内で条件付き保存する。
+  /// DB上の既存行がより新しい revision に進んでいれば上書きせずスキップし、
+  /// 実際に保存した件数を返す。
+  Future<int> saveAllIfNotOlder(Iterable<ScheduleEntry> entries) async {
+    final list = entries.toList();
+    if (list.isEmpty) return 0;
+    return _db.transaction((txn) async {
+      var stored = 0;
+      for (final entry in list) {
+        final rows = await txn.query(
+          _table,
+          where: 'id = ?',
+          whereArgs: [entry.id],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) {
+          final current = ScheduleEntry.fromMap(rows.first);
+          if (current.revision > entry.revision) continue;
+          if (current.revision == entry.revision && current == entry) continue;
+        }
+        await txn.insert(
+          _table,
+          entry.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        stored++;
+      }
+      return stored;
+    });
+  }
+
+  /// 1件の予定をトランザクション内で読み取り・更新する（連打競合による revision 重複や墓標復活を防ぐ）。
+  Future<bool> editEntry(
+    String id,
+    ScheduleEntry? Function(ScheduleEntry current) transform,
+  ) => _db.transaction((txn) async {
+    final rows = await txn.query(
+      _table,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    final current = ScheduleEntry.fromMap(rows.first);
+    final updated = transform(current);
+    if (updated == null) return false;
+    await txn.insert(
+      _table,
+      updated.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    return true;
+  });
 
   Future<void> save(ScheduleEntry entry) => saveAll([entry]);
 

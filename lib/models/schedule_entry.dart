@@ -15,6 +15,7 @@ import 'cleaning_zone.dart';
 class ScheduleEntry {
   static const int maxIdLength = 64;
   static const int maxEntries = 32;
+  static const int maxWireBytes = 500;
 
   final String id;
 
@@ -44,7 +45,11 @@ class ScheduleEntry {
 
   static const Set<int> everyDay = {1, 2, 3, 4, 5, 6, 7};
 
+  static double _roundCoord(double v) =>
+      v.isFinite ? (v * 1000).roundToDouble() / 1000 : v;
+
   /// 新しい予定を作る（更新番号 1）。
+  /// BLE の 1 件 500 bytes 制限に収まるよう、座標は mm 精度（小数3桁）に丸める。
   factory ScheduleEntry.create({
     required String id,
     required int hour,
@@ -59,7 +64,12 @@ class ScheduleEntry {
     hour: hour,
     minute: minute,
     weekdays: Set.unmodifiable(weekdays),
-    zone: CleaningZoneMission(polygon: openRing(polygon)),
+    zone: CleaningZoneMission(
+      polygon: [
+        for (final p in openRing(polygon))
+          MapPoint(x: _roundCoord(p.x), y: _roundCoord(p.y)),
+      ],
+    ),
   );
 
   /// 閉路表現（末尾が始点と一致）なら末尾を除いた開路にする。
@@ -89,22 +99,37 @@ class ScheduleEntry {
   bool get isValid {
     if (id.isEmpty || id.length > maxIdLength || revision < 1) return false;
     if (deleted) return true;
-    return hour >= 0 &&
+    final hasDuplicateClosing =
+        zone.polygon.length > 1 && zone.polygon.first == zone.polygon.last;
+    if (hasDuplicateClosing) return false;
+    final validFields =
+        hour >= 0 &&
         hour <= 23 &&
         minute >= 0 &&
         minute <= 59 &&
         weekdays.isNotEmpty &&
         weekdays.every((d) => d >= DateTime.monday && d <= DateTime.sunday) &&
         zone.isValid;
+    if (!validFields) return false;
+    return utf8.encode(jsonEncode(toJson())).length < maxWireBytes;
   }
 
   /// 有線形式（ロボットとの契約）。ポリゴンは閉路で送る。
+  /// 墓標（deleted: true）は時刻・曜日・ポリゴンを省略する。
   Map<String, dynamic> toJson() {
+    if (deleted) {
+      return {
+        'id': id,
+        'revision': revision,
+        'deleted': true,
+        'enabled': enabled,
+      };
+    }
     final days = weekdays.toList()..sort();
     return {
       'id': id,
       'revision': revision,
-      'deleted': deleted,
+      'deleted': false,
       'enabled': enabled,
       'frame_id': zone.frameId,
       'time': timeText,
@@ -123,19 +148,28 @@ class ScheduleEntry {
         'schedule requires string id and int revision',
       );
     }
-    final deleted = json['deleted'] == true;
+    final rawDeleted = json['deleted'];
+    if (rawDeleted != null && rawDeleted is! bool) {
+      throw const FormatException('schedule deleted must be bool');
+    }
+    final rawEnabled = json['enabled'];
+    if (rawEnabled != null && rawEnabled is! bool) {
+      throw const FormatException('schedule enabled must be bool');
+    }
+    final deleted = rawDeleted == true;
+    final enabled = rawEnabled != false;
     final entry = deleted
         ? ScheduleEntry(
             id: id,
             revision: revision,
             deleted: true,
-            enabled: json['enabled'] != false,
+            enabled: enabled,
             hour: 0,
             minute: 0,
             weekdays: const {},
             zone: const CleaningZoneMission(polygon: []),
           )
-        : _fromLiveJson(id, revision, json);
+        : _fromLiveJson(id, revision, enabled, json);
     if (!entry.isValid) {
       throw FormatException('invalid schedule: $id');
     }
@@ -145,6 +179,7 @@ class ScheduleEntry {
   static ScheduleEntry _fromLiveJson(
     String id,
     int revision,
+    bool enabled,
     Map<String, dynamic> json,
   ) {
     final time = json['time'];
@@ -153,22 +188,41 @@ class ScheduleEntry {
         : null;
     final days = json['weekdays'];
     final polygon = json['polygon'];
+    final rawFrameId = json['frame_id'];
+    if (rawFrameId != null && rawFrameId is! String) {
+      throw const FormatException('schedule frame_id must be string');
+    }
     if (match == null || days is! List || polygon is! List) {
       throw const FormatException('schedule requires time, weekdays, polygon');
+    }
+    final parsedDays = <int>{};
+    var prevDay = 0;
+    for (final d in days) {
+      if (d is! int || d <= prevDay) {
+        throw const FormatException(
+          'schedule weekdays must be strictly ascending ints',
+        );
+      }
+      prevDay = d;
+      parsedDays.add(d);
+    }
+    final points = <MapPoint>[];
+    for (final p in polygon) {
+      if (p is! Map) {
+        throw const FormatException('schedule polygon point must be object');
+      }
+      points.add(MapPoint.fromJson(Map<String, dynamic>.from(p)));
     }
     return ScheduleEntry(
       id: id,
       revision: revision,
-      enabled: json['enabled'] != false,
+      enabled: enabled,
       hour: int.parse(match.group(1)!),
       minute: int.parse(match.group(2)!),
-      weekdays: Set.unmodifiable(days.whereType<int>()),
+      weekdays: Set.unmodifiable(parsedDays),
       zone: CleaningZoneMission(
-        frameId: (json['frame_id'] as String?) ?? 'map',
-        polygon: openRing([
-          for (final p in polygon)
-            MapPoint.fromJson(Map<String, dynamic>.from(p as Map)),
-        ]),
+        frameId: (rawFrameId as String?) ?? 'map',
+        polygon: openRing(points),
       ),
     );
   }
@@ -210,30 +264,36 @@ class ScheduleEntry {
   }
 
   /// 同期での内容比較。更新番号が同じ行が食い違っていないかを見る。
+  /// 墓標（deleted: true）同士は id と revision が一致すれば同値とする。
   @override
-  bool operator ==(Object other) =>
-      other is ScheduleEntry &&
-      other.id == id &&
-      other.revision == revision &&
-      other.deleted == deleted &&
-      other.enabled == enabled &&
-      other.hour == hour &&
-      other.minute == minute &&
-      setEquals(other.weekdays, weekdays) &&
-      other.zone.frameId == zone.frameId &&
-      listEquals(other.zone.polygon, zone.polygon);
+  bool operator ==(Object other) {
+    if (other is! ScheduleEntry) return false;
+    if (other.id != id || other.revision != revision || other.deleted != deleted) {
+      return false;
+    }
+    if (deleted) return true;
+    return other.enabled == enabled &&
+        other.hour == hour &&
+        other.minute == minute &&
+        setEquals(other.weekdays, weekdays) &&
+        other.zone.frameId == zone.frameId &&
+        listEquals(other.zone.polygon, zone.polygon);
+  }
 
   @override
-  int get hashCode => Object.hash(
-    id,
-    revision,
-    deleted,
-    enabled,
-    hour,
-    minute,
-    Object.hashAll(weekdays),
-    Object.hashAll(zone.polygon),
-  );
+  int get hashCode => deleted
+      ? Object.hash(id, revision, true)
+      : Object.hash(
+          id,
+          revision,
+          false,
+          enabled,
+          hour,
+          minute,
+          Object.hashAllUnordered(weekdays),
+          zone.frameId,
+          Object.hashAll(zone.polygon),
+        );
 
   @override
   String toString() =>

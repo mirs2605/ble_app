@@ -48,6 +48,7 @@ class ScheduleClient implements ScheduleTransport {
   @override
   Future<List<ScheduleEntry>?> pullSchedules() async {
     final entries = <ScheduleEntry>[];
+    int? expectedCount;
     var count = 1;
     for (var index = 0; index < count; index++) {
       final reply = await _channel.request(
@@ -64,13 +65,28 @@ class ScheduleClient implements ScheduleTransport {
         return null;
       }
       final total = page['count'];
-      if (total is! int || total < 0) {
+      final pageIndex = page['index'];
+      if (total is! int || total < 0 || total > ScheduleEntry.maxEntries) {
         _log('❌ 予定の件数が不正です。');
         return null;
       }
-      count = total.clamp(0, ScheduleEntry.maxEntries);
+      if (pageIndex is! int || pageIndex != index) {
+        _log('❌ 予定の応答インデックスが一致しません (要求 $index / 応答 $pageIndex)。');
+        return null;
+      }
+      if (expectedCount == null) {
+        expectedCount = total;
+        count = total;
+      } else if (total != expectedCount) {
+        _log('❌ 取得中に予定件数が変化しました ($expectedCount → $total)。');
+        return null;
+      }
+      if (count == 0) break;
       final item = page['item'];
-      if (count == 0 || item is! Map) continue;
+      if (item is! Map) {
+        _log('❌ 予定データ($index件目)が欠落しています。');
+        return null;
+      }
       try {
         entries.add(ScheduleEntry.fromJson(Map<String, dynamic>.from(item)));
       } on FormatException catch (e) {

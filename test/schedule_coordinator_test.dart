@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -5,6 +7,7 @@ import 'package:mirs_ble_app/controllers/schedule_coordinator.dart';
 import 'package:mirs_ble_app/models/app_notice.dart';
 import 'package:mirs_ble_app/models/cleaning_zone.dart';
 import 'package:mirs_ble_app/models/schedule_entry.dart';
+import 'package:mirs_ble_app/services/ble_connection.dart';
 import 'package:mirs_ble_app/services/schedule_repository.dart';
 
 import 'ble_home_controller_test.dart' show FakeBleConnection, flushAsync;
@@ -115,5 +118,103 @@ void main() {
 
       expect(coordinator.schedules.map((e) => e.id), ['remote']);
     });
+
+    test('同期中のユーザー編集は古いリモート版に上書きされず、完了後に再同期でpushされる', () async {
+      final repo = await _openRepo();
+      addTearDown(repo.close);
+      await repo.save(_entry('x', revision: 1));
+
+      final pullGate = Completer<void>();
+      var pullCalls = 0;
+      final pushed = <ScheduleEntry>[];
+      final conn = _GatedScheduleTransport(
+        onPull: () async {
+          pullCalls++;
+          if (pullCalls == 1) {
+            await pullGate.future;
+          }
+          return [_entry('x', revision: 2)];
+        },
+        onPush: (entry) async {
+          pushed.add(entry);
+          return true;
+        },
+      );
+
+      final coordinator = ScheduleCoordinator(
+        repository: repo,
+        connection: conn,
+        selectedPolygon: () => _quad,
+        isConnected: () => true,
+        onLog: (_) {},
+        onNotice: (_) {},
+      );
+      addTearDown(coordinator.dispose);
+      await flushAsync();
+
+      final syncing = coordinator.syncSchedules();
+      await flushAsync();
+
+      // 同期中にユーザーが2回編集して revision=3（削除）まで進める。
+      await coordinator.setScheduleEnabled('x', false);
+      await coordinator.deleteSchedule('x');
+      expect((await repo.get('x'))!.revision, 3);
+      expect((await repo.get('x'))!.deleted, isTrue);
+
+      pullGate.complete();
+      await syncing;
+      await flushAsync();
+
+      // 古いリモート版(r2)で上書きされず、r3の削除がロボットへpushされていること。
+      final stored = await repo.get('x');
+      expect(stored!.revision, 3);
+      expect(stored.deleted, isTrue);
+      expect(pushed.any((e) => e.id == 'x' && e.revision == 3 && e.deleted), isTrue);
+    });
+
+    test('墓標を含めて32件に達すると追加できなくなる', () async {
+      final repo = await _openRepo();
+      addTearDown(repo.close);
+      await repo.saveAll([
+        for (var i = 0; i < 32; i++)
+          ScheduleEntry(
+            id: 'tomb-$i',
+            revision: 2,
+            deleted: true,
+            hour: 9,
+            minute: 0,
+            weekdays: const {1},
+            zone: const CleaningZoneMission(polygon: _quad),
+          ),
+      ]);
+      final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+      final coordinator = ScheduleCoordinator(
+        repository: repo,
+        connection: conn,
+        selectedPolygon: () => _quad,
+        isConnected: () => false,
+        onLog: (_) {},
+        onNotice: (_) {},
+      );
+      addTearDown(coordinator.dispose);
+      await flushAsync();
+
+      expect(coordinator.canAdd, isFalse);
+      await coordinator.addSchedule(hour: 10, minute: 0, weekdays: {1});
+      expect(await repo.all(), hasLength(32));
+    });
   });
+}
+
+class _GatedScheduleTransport implements ScheduleTransport {
+  _GatedScheduleTransport({required this.onPull, required this.onPush});
+
+  final Future<List<ScheduleEntry>?> Function() onPull;
+  final Future<bool> Function(ScheduleEntry entry) onPush;
+
+  @override
+  Future<List<ScheduleEntry>?> pullSchedules() => onPull();
+
+  @override
+  Future<bool> pushSchedule(ScheduleEntry entry) => onPush(entry);
 }

@@ -41,25 +41,33 @@ class ScheduleCoordinator extends ChangeNotifier {
   final ValueChanged<AppNotice> onNotice;
 
   List<ScheduleEntry> _schedules = [];
+  int _totalCount = 0;
+  int _loadGeneration = 0;
   bool _syncing = false;
+  bool _pendingSync = false;
+  bool _pendingAnnounce = false;
   bool _isDisposed = false;
 
   /// 画面に出す予定（削除済みを除く）。
   List<ScheduleEntry> get schedules => List.unmodifiable(_schedules);
 
-  /// 接続中ならロボットと同期できる。
-  bool get canSync => isConnected();
+  bool get isSyncing => _syncing;
 
-  /// 選択中の範囲で予定を追加できるか（上限32件未満かつ閉じた有効な多角形）。
+  /// 接続中かつ同期中でなければロボットと同期できる。
+  bool get canSync => !_syncing && isConnected();
+
+  /// 選択中の範囲で予定を追加できるか（墓標込みで上限32件未満かつ閉じた有効な多角形）。
   bool get canAdd =>
-      _schedules.length < ScheduleEntry.maxEntries &&
+      _totalCount < ScheduleEntry.maxEntries &&
       CleaningZoneMission(polygon: selectedPolygon()).isValid;
 
   /// DBから削除済みでない予定を読み込む。
   Future<void> loadSchedules() async {
     if (_isDisposed) return;
+    final gen = ++_loadGeneration;
     final all = await _repo.all();
-    if (_isDisposed) return;
+    if (_isDisposed || gen != _loadGeneration) return;
+    _totalCount = all.length;
     _schedules = all.where((e) => !e.deleted).toList();
     notifyListeners();
   }
@@ -71,6 +79,7 @@ class ScheduleCoordinator extends ChangeNotifier {
     required int minute,
     required Set<int> weekdays,
   }) async {
+    if (_isDisposed) return;
     final polygon = selectedPolygon();
     if (polygon.isEmpty) {
       onLog('❌ ${AppStrings.specifyRange}');
@@ -84,7 +93,9 @@ class ScheduleCoordinator extends ChangeNotifier {
       weekdays: weekdays,
       polygon: polygon,
     );
-    if (!entry.isValid || _schedules.length >= ScheduleEntry.maxEntries) {
+    final currentTotal = (await _repo.all()).length;
+    if (_isDisposed) return;
+    if (!entry.isValid || currentTotal >= ScheduleEntry.maxEntries) {
       onLog('❌ ${AppStrings.invalidSchedule}');
       onNotice(AppNotice.invalidSchedule);
       return;
@@ -94,20 +105,24 @@ class ScheduleCoordinator extends ChangeNotifier {
   }
 
   /// 予定の有効/無効を切り替える。
-  Future<void> setScheduleEnabled(String id, bool enabled) =>
-      _editSchedule(id, (e) => e.edited(enabled: enabled));
+  Future<void> setScheduleEnabled(String id, bool enabled) => _editSchedule(
+    id,
+    (e) => e.deleted || e.enabled == enabled ? null : e.edited(enabled: enabled),
+  );
 
   /// 予定を削除する。行は消さず `deleted: true`（墓標）にして相手側にも伝える。
-  Future<void> deleteSchedule(String id) =>
-      _editSchedule(id, (e) => e.edited(deleted: true));
+  Future<void> deleteSchedule(String id) => _editSchedule(
+    id,
+    (e) => e.deleted ? null : e.edited(deleted: true),
+  );
 
   Future<void> _editSchedule(
     String id,
-    ScheduleEntry Function(ScheduleEntry) edit,
+    ScheduleEntry? Function(ScheduleEntry) edit,
   ) async {
-    final current = await _repo.get(id);
-    if (current == null || _isDisposed) return;
-    await _repo.save(edit(current));
+    if (_isDisposed) return;
+    final changed = await _repo.editEntry(id, edit);
+    if (!changed || _isDisposed) return;
     await _afterScheduleChange();
   }
 
@@ -121,23 +136,40 @@ class ScheduleCoordinator extends ChangeNotifier {
     }
   }
 
-  /// ロボットと予定を突き合わせる。
+  /// ロボットと予定を突き合わせる。同期中に再要求された場合は完了後に続けて再同期する。
   Future<void> syncSchedules({bool announce = true}) async {
-    if (_syncing || _isDisposed || !isConnected()) return;
+    if (_isDisposed || !isConnected()) return;
+    if (_syncing) {
+      _pendingSync = true;
+      _pendingAnnounce = _pendingAnnounce || announce;
+      return;
+    }
     _syncing = true;
+    notifyListeners();
+    var currentAnnounce = announce;
     try {
-      final result = await _syncService.sync();
-      if (_isDisposed) return;
-      await loadSchedules();
-      if (_isDisposed) return;
-      if (result.ok) {
-        onLog(AppStrings.scheduleSyncLog(result.stored, result.pushed));
-        if (announce) onNotice(AppNotice.scheduleSynced);
-      } else {
-        onNotice(AppNotice.scheduleSyncFailed);
+      while (!_isDisposed && isConnected()) {
+        _pendingSync = false;
+        _pendingAnnounce = false;
+        final result = await _syncService.sync();
+        if (_isDisposed) return;
+        await loadSchedules();
+        if (_isDisposed) return;
+        if (result.ok) {
+          onLog(AppStrings.scheduleSyncLog(result.stored, result.pushed));
+          if (currentAnnounce) onNotice(AppNotice.scheduleSynced);
+        } else {
+          onNotice(AppNotice.scheduleSyncFailed);
+          break;
+        }
+        if (!_pendingSync) break;
+        currentAnnounce = _pendingAnnounce;
       }
     } finally {
       _syncing = false;
+      _pendingSync = false;
+      _pendingAnnounce = false;
+      if (!_isDisposed) notifyListeners();
     }
   }
 
