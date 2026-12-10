@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -23,6 +25,7 @@ class MapSelectionController {
   int? activeHandleIndex;
   int? activeEdgeIndex;
   bool isDraggingFace = false;
+  bool isRotating = false;
 
   Offset? _dragStartLocal;
   List<MapPoint> _dragStartPoints = const <MapPoint>[];
@@ -67,7 +70,8 @@ class MapSelectionController {
   bool get isDraggingSelection =>
       (activeHandleIndex != null ||
           activeEdgeIndex != null ||
-          isDraggingFace) &&
+          isDraggingFace ||
+          isRotating) &&
       hasSelection;
 
   /// ドラッグ中に拡大鏡を表示すべきか（任意多角形の単一頂点移動時のみ true）。
@@ -148,15 +152,26 @@ class MapSelectionController {
     activeHandleIndex = null;
     activeEdgeIndex = null;
     isDraggingFace = false;
+    isRotating = false;
     _dragStartLocal = null;
     _dragStartPoints = const <MapPoint>[];
     _dragStartCenter = null;
   }
 
-  /// 単一ポインタの操作開始。ハンドル・辺・面の掴み、または新規フリーハンド描画を開始したら true。
-  bool startGesture(Offset localPosition, Size size, [MapConfig? config]) {
+  /// 単一ポインタの操作開始。回転ハンドル・頂点・辺・面の掴み、または新規フリーハンド描画を開始したら true。
+  bool startGesture(
+    Offset localPosition,
+    Size size, [
+    MapConfig? config,
+    double zoom = 1.0,
+  ]) {
     cancelGesture();
     if (isSelectionComplete) {
+      if (hitRotationHandle(localPosition, size, config, zoom)) {
+        isRotating = true;
+        _beginDrag(localPosition);
+        return true;
+      }
       final handleHit = hitHandle(localPosition, size, config);
       if (handleHit != null) {
         activeHandleIndex = handleHit;
@@ -252,12 +267,53 @@ class MapSelectionController {
     return true;
   }
 
-  /// 掴んでいる要素（ハンドル・辺・面）を [localPosition] へ移動する。
+  /// 掴んでいる回転ハンドルを [localPosition] へドラッグして多角形を回転する。
+  bool rotateActiveSelection(
+    Offset localPosition,
+    Size size, [
+    MapConfig? config,
+  ]) {
+    if (!isRotating || !hasSelection) return false;
+    final base = _activeDragBase;
+    final startLocal = _dragStartLocal ?? localPosition;
+    final result = PolygonTransform.rotateFromHandleDrag(
+      polygon: base,
+      center: _resolveCenter(base),
+      startLocal: startLocal,
+      currentLocal: localPosition,
+      size: size,
+      config: config,
+    );
+    if (_isTemplate) {
+      _templateCenter = result.center;
+    }
+    _commitEditedPoints(result.points);
+    return true;
+  }
+
+  /// 選択中の多角形を反時計回り（ROS map座標系）に [degrees] 度回転する。
+  bool rotateByDegrees(double degrees, [MapConfig? config]) {
+    if (!hasSelection || !degrees.isFinite) return false;
+    final result = PolygonTransform.rotateAround(
+      _points,
+      _resolveCenter(_points),
+      degrees * math.pi / 180.0,
+      config,
+    );
+    if (_isTemplate) {
+      _templateCenter = result.center;
+    }
+    _commitEditedPoints(result.points);
+    return true;
+  }
+
+  /// 掴んでいる要素（回転ハンドル・頂点・辺・面）を [localPosition] へ移動する。
   bool moveActiveSelection(
     Offset localPosition,
     Size size, [
     MapConfig? config,
   ]) {
+    if (isRotating) return rotateActiveSelection(localPosition, size, config);
     if (isDraggingHandle) return moveActiveHandle(localPosition, size, config);
     if (isDraggingEdge) return moveActiveEdge(localPosition, size, config);
     if (isDraggingFace) return moveActiveFace(localPosition, size, config);
@@ -296,6 +352,31 @@ class MapSelectionController {
     _lastConfig = null;
     cancelGesture();
   }
+
+  Offset? rotationHandlePosition(
+    Size size, [
+    MapConfig? config,
+    double zoom = 1.0,
+  ]) => PolygonTransform.rotationHandlePosition(
+    _points,
+    size,
+    config: config,
+    zoom: zoom,
+  );
+
+  bool hitRotationHandle(
+    Offset localPosition,
+    Size size, [
+    MapConfig? config,
+    double zoom = 1.0,
+  ]) => PolygonTransform.hitRotationHandle(
+    _points,
+    localPosition,
+    size,
+    config: config,
+    zoom: zoom,
+    tolerance: hitTolerance,
+  );
 
   int? hitHandle(Offset localPosition, Size size, [MapConfig? config]) =>
       PolygonTransform.hitVertex(

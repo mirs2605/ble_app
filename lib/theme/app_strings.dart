@@ -31,6 +31,8 @@ abstract final class AppStrings {
 
   // --- 範囲選択・ひな形 ---
   static const shapeTemplateTooltip = 'ひな形';
+  static const rotateLeftTooltip = '左に15°回転';
+  static const rotateRightTooltip = '右に15°回転';
   static String shapeTemplateItem(String label, int vertexCount) =>
       '$label（$vertexCount点）';
   static String vertexCountLabel(int count) => '点数 $count';

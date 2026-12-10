@@ -10,6 +10,7 @@ import 'package:mirs_ble_app/models/map_config.dart';
 import 'package:mirs_ble_app/models/robot_map.dart';
 import 'package:mirs_ble_app/models/schedule_entry.dart';
 import 'package:mirs_ble_app/models/send_button_state.dart';
+import 'package:mirs_ble_app/models/shape_template.dart';
 import 'package:mirs_ble_app/services/ble_connection.dart';
 import 'package:mirs_ble_app/services/permission_gateway.dart';
 import 'package:mirs_ble_app/services/permission_service.dart';
@@ -484,6 +485,26 @@ void main() {
 
     controller.setVertexCount(10);
     expect(controller.selectedMapPoints, hasLength(10));
+    expect(
+      CleaningZoneMission(polygon: controller.selectedMapPoints).isValid,
+      isTrue,
+    );
+  });
+
+  test('rotateSelectionで選択範囲を回転し送信完了状態をリセットする', () async {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    controller.applyShapeTemplate(ShapeTemplate.rectangle);
+    final before = List<MapPoint>.from(controller.selectedMapPoints);
+    await controller.sendPressed();
+    expect(controller.sendCompleted, isTrue);
+
+    controller.rotateSelection(15);
+
+    expect(controller.selectedMapPoints, isNot(before));
+    expect(controller.sendCompleted, isFalse);
     expect(
       CleaningZoneMission(polygon: controller.selectedMapPoints).isValid,
       isTrue,

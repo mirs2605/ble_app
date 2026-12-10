@@ -11,6 +11,7 @@ import 'map_geometry.dart';
 abstract final class PolygonTransform {
   static const double defaultHitTolerance = 18.0;
   static const double minRadiusMeters = 0.1;
+  static const double rotationHandleOffset = 28.0;
 
   /// 画面上の点 [p] から線分 [a]-[b] までの最短距離を返す。
   static double distanceToSegment(Offset p, Offset a, Offset b) {
@@ -361,6 +362,200 @@ abstract final class PolygonTransform {
       area += a.x * b.y - b.x * a.y;
     }
     return (area / 2).abs();
+  }
+
+  /// 選択中ポリゴンの回転ハンドル位置（画面ローカル座標）と接続元アンカーを返す。
+  /// 上端付近で枠外にはみ出す場合は下側へ反転する。
+  static ({Offset anchor, Offset handle})? rotationHandleGeometry(
+    List<MapPoint> polygon,
+    Size size, {
+    MapConfig? config,
+    double zoom = 1.0,
+  }) {
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        !_isValidSize(size) ||
+        !zoom.isFinite ||
+        zoom <= 0) {
+      return null;
+    }
+    var minX = double.infinity;
+    var maxX = double.negativeInfinity;
+    var minY = double.infinity;
+    var maxY = double.negativeInfinity;
+    for (final p in polygon) {
+      final s = MapGeometry.toScreenPoint(p, size, config);
+      if (s.dx < minX) minX = s.dx;
+      if (s.dx > maxX) maxX = s.dx;
+      if (s.dy < minY) minY = s.dy;
+      if (s.dy > maxY) maxY = s.dy;
+    }
+    if (!minX.isFinite || !maxX.isFinite || !minY.isFinite || !maxY.isFinite) {
+      return null;
+    }
+    final cx = ((minX + maxX) / 2).clamp(0.0, size.width).toDouble();
+    final gap = rotationHandleOffset / zoom;
+    final margin = 12.0 / zoom;
+    final flipBelow = minY - gap < margin && maxY + gap <= size.height - margin;
+    final anchorY = flipBelow ? maxY : minY;
+    final handleY = (flipBelow ? maxY + gap : minY - gap)
+        .clamp(margin.clamp(0.0, size.height), (size.height - margin).clamp(0.0, size.height))
+        .toDouble();
+    return (anchor: Offset(cx, anchorY), handle: Offset(cx, handleY));
+  }
+
+  /// 選択中ポリゴンの回転ハンドル位置（画面ローカル座標）を返す。
+  static Offset? rotationHandlePosition(
+    List<MapPoint> polygon,
+    Size size, {
+    MapConfig? config,
+    double zoom = 1.0,
+  }) => rotationHandleGeometry(polygon, size, config: config, zoom: zoom)?.handle;
+
+  /// [localPosition] が回転ハンドルにヒットするか判定する。
+  static bool hitRotationHandle(
+    List<MapPoint> polygon,
+    Offset localPosition,
+    Size size, {
+    MapConfig? config,
+    double zoom = 1.0,
+    double tolerance = defaultHitTolerance,
+  }) {
+    if (!tolerance.isFinite ||
+        tolerance < 0 ||
+        !zoom.isFinite ||
+        zoom <= 0 ||
+        !localPosition.dx.isFinite ||
+        !localPosition.dy.isFinite) {
+      return false;
+    }
+    final handle = rotationHandlePosition(
+      polygon,
+      size,
+      config: config,
+      zoom: zoom,
+    );
+    if (handle == null) return false;
+    return (handle - localPosition).distance <= tolerance / zoom;
+  }
+
+  /// 回転ハンドルのドラッグ開始位置 [startLocal] と現在位置 [currentLocal] から、
+  /// [center] 基準で回転した頂点列と中心を返す。
+  static ({List<MapPoint> points, MapPoint center}) rotateFromHandleDrag({
+    required List<MapPoint> polygon,
+    required MapPoint center,
+    required Offset startLocal,
+    required Offset currentLocal,
+    required Size size,
+    MapConfig? config,
+  }) {
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        !_isValidSize(size) ||
+        !startLocal.dx.isFinite ||
+        !startLocal.dy.isFinite ||
+        !currentLocal.dx.isFinite ||
+        !currentLocal.dy.isFinite) {
+      return (points: List<MapPoint>.from(polygon), center: center);
+    }
+    final startPoint = MapGeometry.fromLocal(startLocal, size, config);
+    final currentPoint = MapGeometry.fromLocal(currentLocal, size, config);
+    if (_distance(startPoint, center) <= 1e-6 ||
+        _distance(currentPoint, center) <= 1e-6) {
+      return (points: List<MapPoint>.from(polygon), center: center);
+    }
+    final startAngle = math.atan2(
+      startPoint.y - center.y,
+      startPoint.x - center.x,
+    );
+    final currentAngle = math.atan2(
+      currentPoint.y - center.y,
+      currentPoint.x - center.x,
+    );
+    return rotateAround(polygon, center, currentAngle - startAngle, config);
+  }
+
+  /// [center] を基準に [polygon] を反時計回り（ROS map座標系）に [radians] 回転する。
+  /// 全頂点が地図範囲内に収まるよう必要に応じて剛体平行移動（さらに収まらない場合のみ均一縮小）を行う。
+  static ({List<MapPoint> points, MapPoint center}) rotateAround(
+    List<MapPoint> polygon,
+    MapPoint center,
+    double radians, [
+    MapConfig? config,
+  ]) {
+    if (polygon.length < CleaningZoneMission.minPoints ||
+        !radians.isFinite ||
+        !center.x.isFinite ||
+        !center.y.isFinite ||
+        polygon.any((p) => !p.x.isFinite || !p.y.isFinite)) {
+      return (points: List<MapPoint>.from(polygon), center: center);
+    }
+    final ox = config?.originX ?? MapGeometry.originX;
+    final oy = config?.originY ?? MapGeometry.originY;
+    final wm = config?.widthMeters ?? MapGeometry.widthMeters;
+    final hm = config?.heightMeters ?? MapGeometry.heightMeters;
+    if (!wm.isFinite || wm <= 0 || !hm.isFinite || hm <= 0) {
+      return (points: List<MapPoint>.from(polygon), center: center);
+    }
+
+    final cosA = math.cos(radians);
+    final sinA = math.sin(radians);
+    var rotated = [
+      for (final p in polygon)
+        MapPoint(
+          x: center.x + (p.x - center.x) * cosA - (p.y - center.y) * sinA,
+          y: center.y + (p.x - center.x) * sinA + (p.y - center.y) * cosA,
+        ),
+    ];
+
+    var minX = rotated.map((p) => p.x).reduce(math.min);
+    var maxX = rotated.map((p) => p.x).reduce(math.max);
+    var minY = rotated.map((p) => p.y).reduce(math.min);
+    var maxY = rotated.map((p) => p.y).reduce(math.max);
+
+    final spanX = maxX - minX;
+    final spanY = maxY - minY;
+    if (spanX > wm || spanY > hm) {
+      final fitScale = math.min(
+        spanX > 0 ? wm / spanX : 1.0,
+        spanY > 0 ? hm / spanY : 1.0,
+      );
+      rotated = [
+        for (final p in rotated)
+          MapPoint(
+            x: center.x + (p.x - center.x) * fitScale,
+            y: center.y + (p.y - center.y) * fitScale,
+          ),
+      ];
+      minX = rotated.map((p) => p.x).reduce(math.min);
+      maxX = rotated.map((p) => p.x).reduce(math.max);
+      minY = rotated.map((p) => p.y).reduce(math.min);
+      maxY = rotated.map((p) => p.y).reduce(math.max);
+    }
+
+    var shiftX = 0.0;
+    if (minX < ox) {
+      shiftX = ox - minX;
+    } else if (maxX > ox + wm) {
+      shiftX = (ox + wm) - maxX;
+    }
+    var shiftY = 0.0;
+    if (minY < oy) {
+      shiftY = oy - minY;
+    } else if (maxY > oy + hm) {
+      shiftY = (oy + hm) - maxY;
+    }
+
+    final fitted = [
+      for (final p in rotated)
+        MapPoint(
+          x: (p.x + shiftX).clamp(ox, ox + wm),
+          y: (p.y + shiftY).clamp(oy, oy + hm),
+        ),
+    ];
+    final nextCenter = MapPoint(
+      x: (center.x + shiftX).clamp(ox, ox + wm),
+      y: (center.y + shiftY).clamp(oy, oy + hm),
+    );
+    return (points: fitted, center: nextCenter);
   }
 
   static double _distance(MapPoint a, MapPoint b) {

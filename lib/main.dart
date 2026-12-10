@@ -95,6 +95,7 @@ class _BleHomePageState extends State<BleHomePage> {
                 onSelectionIdleChanged: _controller.setSelectionIdle,
                 onVertexCountChanged: _controller.setVertexCount,
                 onShapeTemplateSelected: _controller.applyShapeTemplate,
+                onRotateSelection: _controller.rotateSelection,
                 onLog: _controller.addLog,
                 onPermissionSettings: _controller.openPermissionSettings,
                 onClearSelection: _controller.clearSelection,

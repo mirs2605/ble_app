@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:vector_math/vector_math_64.dart' as vm;
@@ -6,6 +7,7 @@ import 'package:vector_math/vector_math_64.dart' as vm;
 import '../models/cleaning_zone.dart';
 import '../models/map_config.dart';
 import '../models/map_geometry.dart';
+import '../models/polygon_transform.dart';
 import '../services/map_selection_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_strings.dart';
@@ -131,7 +133,8 @@ class _MapSelectionAreaState extends State<MapSelectionArea> {
         mapSize,
         mapOffset,
       );
-      if (!_selectionController.startGesture(local, mapSize, _mapConfig)) {
+      final zoom = _mapTransformController.value.getMaxScaleOnAxis();
+      if (!_selectionController.startGesture(local, mapSize, _mapConfig, zoom)) {
         return;
       }
       setState(() {
@@ -268,6 +271,8 @@ class _MapSelectionAreaState extends State<MapSelectionArea> {
                                           .activeHandleIndex,
                                       activeEdge: _selectionController
                                           .activeEdgeIndex,
+                                      isRotating: _selectionController
+                                          .isRotating,
                                       freehandPath: List<Offset>.from(
                                         _freehandPath,
                                       ),
@@ -363,6 +368,7 @@ class _MapSelectionPainter extends CustomPainter {
   final bool sendCompleted;
   final int? activeHandle;
   final int? activeEdge;
+  final bool isRotating;
   final List<Offset> freehandPath;
 
   /// 地図のズーム倍率。線や点は地図と一緒に拡大されるので、
@@ -375,6 +381,7 @@ class _MapSelectionPainter extends CustomPainter {
     this.sendCompleted = false,
     this.activeHandle,
     this.activeEdge,
+    this.isRotating = false,
     this.freehandPath = const [],
     this.zoom = 1.0,
   });
@@ -463,6 +470,60 @@ class _MapSelectionPainter extends CustomPainter {
                 : AppColors.selection,
         );
       }
+
+      if (points.length >= 3) {
+        final rotGeom = PolygonTransform.rotationHandleGeometry(
+          points,
+          size,
+          config: mapConfig,
+          zoom: zoom,
+        );
+        if (rotGeom != null) {
+          final handleColor = isRotating
+              ? AppColors.danger
+              : sendCompleted
+              ? AppColors.completed
+              : AppColors.action;
+          canvas.drawLine(
+            rotGeom.anchor,
+            rotGeom.handle,
+            Paint()
+              ..color = handleColor.withValues(alpha: 0.75)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = _px(2.0),
+          );
+          final knobRadius = _px(isRotating ? 11.0 : 9.0);
+          canvas.drawCircle(
+            rotGeom.handle,
+            knobRadius,
+            Paint()..color = handleColor,
+          );
+          canvas.drawCircle(
+            rotGeom.handle,
+            knobRadius,
+            Paint()
+              ..color = AppColors.onColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = _px(2.0),
+          );
+          // つまみ内に回転アイコンの弧を描画する
+          final arcRect = Rect.fromCircle(
+            center: rotGeom.handle,
+            radius: _px(4.5),
+          );
+          canvas.drawArc(
+            arcRect,
+            -math.pi * 0.75,
+            math.pi * 1.4,
+            false,
+            Paint()
+              ..color = AppColors.onColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = _px(1.6)
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+      }
     }
   }
 
@@ -473,6 +534,7 @@ class _MapSelectionPainter extends CustomPainter {
       oldDelegate.sendCompleted != sendCompleted ||
       oldDelegate.activeHandle != activeHandle ||
       oldDelegate.activeEdge != activeEdge ||
+      oldDelegate.isRotating != isRotating ||
       oldDelegate.freehandPath != freehandPath ||
       oldDelegate.zoom != zoom;
 }

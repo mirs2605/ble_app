@@ -1,9 +1,11 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mirs_ble_app/models/cleaning_zone.dart';
 import 'package:mirs_ble_app/models/map_config.dart';
 import 'package:mirs_ble_app/models/map_geometry.dart';
+import 'package:mirs_ble_app/models/polygon_transform.dart';
 import 'package:mirs_ble_app/models/shape_template.dart';
 import 'package:mirs_ble_app/services/map_selection_controller.dart';
 
@@ -211,6 +213,98 @@ void main() {
           closeTo(initial[i].y + deltaMeters.dy, 1e-4),
         );
       }
+    });
+
+    test('rotateAround は多角形を中心基準で正確に回転し、地図端では範囲内に収める', () {
+      const unitMap = MapConfig(
+        name: 'unit',
+        assetPath: 'a.png',
+        resolution: 0.1,
+        originX: 0,
+        originY: 0,
+        imageWidth: 100,
+        imageHeight: 100,
+      );
+      const rect = [
+        MapPoint(x: 3, y: 4),
+        MapPoint(x: 7, y: 4),
+        MapPoint(x: 7, y: 6),
+        MapPoint(x: 3, y: 6),
+      ];
+      final result = PolygonTransform.rotateAround(
+        rect,
+        const MapPoint(x: 5, y: 5),
+        math.pi / 2,
+        unitMap,
+      );
+
+      // (7, 4) を (5, 5) 中心に +90° (反時計回り) → (6, 7)
+      expect(result.points[1].x, closeTo(6.0, 1e-6));
+      expect(result.points[1].y, closeTo(7.0, 1e-6));
+      expect(CleaningZoneMission(polygon: result.points).isValid, isTrue);
+
+      // 地図の右端ぎりぎりで回転しても全頂点が [0, 10] に収まり、形状が有効であること。
+      const edgeRect = [
+        MapPoint(x: 7, y: 4.5),
+        MapPoint(x: 10, y: 4.5),
+        MapPoint(x: 10, y: 5.5),
+        MapPoint(x: 7, y: 5.5),
+      ];
+      final edgeRotated = PolygonTransform.rotateAround(
+        edgeRect,
+        const MapPoint(x: 8.5, y: 5.0),
+        math.pi / 4,
+        unitMap,
+      );
+      for (final p in edgeRotated.points) {
+        expect(p.x, inInclusiveRange(0.0, 10.0));
+        expect(p.y, inInclusiveRange(0.0, 10.0));
+      }
+      expect(CleaningZoneMission(polygon: edgeRotated.points).isValid, isTrue);
+    });
+
+    test('任意多角形もテンプレートも回転ハンドルドラッグと角度指定で回転できる', () {
+      final controller = MapSelectionController()
+        ..applyTemplate(ShapeTemplate.rectangle);
+      final initial = List<MapPoint>.from(controller.points);
+      final center = controller.templateCenter!;
+
+      // 回転ハンドルを右90度方向へドラッグ（時計回り -90°）
+      final handlePos = controller.rotationHandlePosition(size)!;
+      final centerScreen = MapGeometry.toScreenPoint(center, size);
+      final rightPos = Offset(
+        centerScreen.dx + (centerScreen.dy - handlePos.dy).abs(),
+        centerScreen.dy,
+      );
+
+      expect(controller.startGesture(handlePos, size), isTrue);
+      expect(controller.isRotating, isTrue);
+      expect(controller.moveActiveSelection(rightPos, size), isTrue);
+      controller.finishGesture(const [], size, wasTransforming: false);
+
+      expect(controller.isTemplate, isTrue);
+      expect(CleaningZoneMission(polygon: controller.points).isValid, isTrue);
+      // 横長長方形を90度回転すると縦長になる。
+      final widthAfter =
+          controller.points.map((p) => p.x).reduce(math.max) -
+          controller.points.map((p) => p.x).reduce(math.min);
+      final heightAfter =
+          controller.points.map((p) => p.y).reduce(math.max) -
+          controller.points.map((p) => p.y).reduce(math.min);
+      expect(heightAfter, greaterThan(widthAfter));
+      expect(controller.points, isNot(initial));
+
+      // 任意多角形も rotateByDegrees で回転できる。
+      final freehand = MapSelectionController()
+        ..updateRectangleSelection(
+          const Offset(150, 200),
+          const Offset(350, 320),
+          size,
+        );
+      final before = List<MapPoint>.from(freehand.points);
+      expect(freehand.rotateByDegrees(15), isTrue);
+      expect(freehand.points, isNot(before));
+      expect(CleaningZoneMission(polygon: freehand.points).isValid, isTrue);
     });
   });
 }

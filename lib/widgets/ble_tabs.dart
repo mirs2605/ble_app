@@ -38,8 +38,11 @@ class BleHomeTab extends StatelessWidget {
   /// 点数スライダーの変更通知。null ならスライダーを出さない。
   final ValueChanged<int>? onVertexCountChanged;
 
-  /// ひな形（星など）の選択通知。null ならひな形ボタンを出さない。
+  /// ひな形（四角形・星など）の選択通知。null ならひな形ボタンを出さない。
   final ValueChanged<ShapeTemplate>? onShapeTemplateSelected;
+
+  /// 選択範囲の回転通知（度数法・反時計回り正）。null なら回転ボタンを出さない。
+  final ValueChanged<double>? onRotateSelection;
 
   final MapConfig activeMap;
 
@@ -62,6 +65,7 @@ class BleHomeTab extends StatelessWidget {
     this.onSelectionIdleChanged,
     this.onVertexCountChanged,
     this.onShapeTemplateSelected,
+    this.onRotateSelection,
     required this.activeMap,
   });
 
@@ -94,9 +98,7 @@ class BleHomeTab extends StatelessWidget {
           sendButtonState: sendButtonState,
           onClear: onClearSelection,
           onSend: onSend,
-          extraAction: onShapeTemplateSelected == null
-              ? null
-              : ShapeTemplateButton(onSelected: onShapeTemplateSelected!),
+          extraAction: _buildExtraAction(),
         ),
         if (onVertexCountChanged != null)
           Positioned(
@@ -107,6 +109,33 @@ class BleHomeTab extends StatelessWidget {
               value: mapSelection.vertexCount,
               onChanged: onVertexCountChanged!,
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget? _buildExtraAction() {
+    final showRotate = mapSelection.hasSelection && onRotateSelection != null;
+    final showTemplates = onShapeTemplateSelected != null;
+    if (!showRotate && !showTemplates) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showRotate)
+          GlassIconButton(
+            icon: Icons.rotate_left,
+            tooltip: AppStrings.rotateLeftTooltip,
+            onPressed: () => onRotateSelection!(15),
+          ),
+        if (showRotate && showTemplates) const SizedBox(width: 8),
+        if (showTemplates)
+          ShapeTemplateButton(onSelected: onShapeTemplateSelected!),
+        if (showRotate && showTemplates) const SizedBox(width: 8),
+        if (showRotate)
+          GlassIconButton(
+            icon: Icons.rotate_right,
+            tooltip: AppStrings.rotateRightTooltip,
+            onPressed: () => onRotateSelection!(-15),
           ),
       ],
     );

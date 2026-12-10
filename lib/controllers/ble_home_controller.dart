@@ -198,6 +198,13 @@ class BleHomeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 選択中の範囲を反時計回り（ROS map座標系）に [degrees] 度回転する。
+  void rotateSelection(double degrees) {
+    if (!mapSelection.rotateByDegrees(degrees, _catalog.active)) return;
+    _sendTracker.resetProgress();
+    notifyListeners();
+  }
+
   void clearSelection() {
     mapSelection.clear();
     _sendTracker.resetProgress();

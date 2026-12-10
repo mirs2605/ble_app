@@ -108,4 +108,40 @@ void main() {
     expect(controller.points[2], initial[2]);
     expect(controller.points[3], initial[3]);
   });
+
+  testWidgets('回転ハンドルのドラッグでポリゴンが回転しonChangedが呼ばれる', (tester) async {
+    const viewport = Size(400, 600);
+    final mapSize = MapGeometry.fitWithin(viewport);
+    final mapOffset = Offset(
+      (viewport.width - mapSize.width) / 2,
+      (viewport.height - mapSize.height) / 2,
+    );
+
+    final controller = MapSelectionController()
+      ..applyTemplate(ShapeTemplate.rectangle);
+    final initial = List<MapPoint>.from(controller.points);
+    final emitted = <List<MapPoint>>[];
+
+    await tester.pumpWidget(
+      _wrap(
+        MapSelectionArea(
+          controller: controller,
+          onChanged: (pts) {
+            controller.points = pts;
+            emitted.add(pts);
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final handleLocal = controller.rotationHandlePosition(mapSize)!;
+    final handleViewport = mapOffset + handleLocal;
+    await tester.dragFrom(handleViewport, const Offset(40, 20));
+    await tester.pump();
+
+    expect(emitted, isNotEmpty);
+    expect(controller.points, isNot(initial));
+    expect(CleaningZoneMission(polygon: controller.points).isValid, isTrue);
+  });
 }
