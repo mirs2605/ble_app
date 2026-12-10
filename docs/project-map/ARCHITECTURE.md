@@ -46,7 +46,7 @@ theme/  … 文言・色・ピル表示の一元定義
 3. `BleHomeController.setSelectedMapPoints` → `canSendPolygon` で検証 → 送信ボタンが有効になる。
 4. 送信: `BleHomeController` → `RobotLink.sendCleaningZone(CleaningZoneMission)` → `CleaningZoneClient` → `BleRequestChannel`。
    - JSON の内容: `{"type":"cleaning_zone","frame_id":"map","polygon":[...]}`。ポリゴンは**閉路**（末尾の点＝始点）。
-   - BLE: MTU を調整 → `BlePayloadChunker` で分割して Mission Characteristic（`...abd`）へ書き込む → Response Characteristic（`...abe`）を読み、`ACK` なら成功、`NACK` なら失敗。読み取りできる Response Characteristic は接続の必須条件。
+   - BLE: MTU を調整 → `BlePayloadChunker` で分割して Mission Characteristic（`...abd`）へ書き込む → Response Characteristic（`...abe`）が読める場合は応答を読み、`ACK` なら成功、`NACK` なら失敗（応答特性がない旧サーバーでは 1 パケットに収まる場合のみ書き込み完了で成功とする）。
 5. 結果を `SendMissionTracker` が `SendButtonState` に反映し、通知バーとログに表示する。
 
 ### 定時清掃の予定（スマホ ⇄ ロボットの同期）

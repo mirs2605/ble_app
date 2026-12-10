@@ -48,23 +48,27 @@ class BleHomeController extends ChangeNotifier {
            mapImageStorageFactory ?? MapImageStorage.new,
        _logBuffer = logBuffer ?? LogBuffer() {
     _robotMapReceiver = robotMapReceiver;
+    _ownsRobotMapReceiver = robotMapReceiver == null;
     _connection = (connectionFactory ?? BleRobotLink.new)(
       onLog: _addServiceLog,
       onStatusChanged: _handleStatusChanged,
     );
     if (scheduleCoordinator != null) {
       _scheduleCoordinator = scheduleCoordinator;
+      _ownsScheduleCoordinator = false;
     } else if (scheduleRepository != null) {
       _scheduleCoordinator = ScheduleCoordinator(
         repository: scheduleRepository,
         connection: _connection,
         selectedPolygon: () => mapSelection.points,
-        isConnected: () => _status == BleStatus.connected,
+        isConnected: () => _linkUp,
         onLog: addLog,
         onNotice: notifyNotice,
       );
+      _ownsScheduleCoordinator = true;
     } else {
       _scheduleCoordinator = null;
+      _ownsScheduleCoordinator = false;
     }
     _scheduleCoordinator?.addListener(_guardedNotify);
     _catalog.addListener(_guardedNotify);
@@ -80,12 +84,16 @@ class BleHomeController extends ChangeNotifier {
   final MapImageStorage Function() _mapImageStorageFactory;
   final LogBuffer _logBuffer;
   late final ScheduleCoordinator? _scheduleCoordinator;
+  late final bool _ownsScheduleCoordinator;
   RobotMapReceiver? _robotMapReceiver;
+  late final bool _ownsRobotMapReceiver;
 
   /// 接続が確立している間 true。接続の確立直後に一度だけ同期するための印。
   bool _linkUp = false;
 
   BleStatus _status = BleStatus.idle;
+  BleStatus _lastAnnouncedStatus = BleStatus.idle;
+  bool _sendingPolygon = false;
   bool _permissionsPermanentlyDenied = false;
   late final NoticeBoard<String> _statusBoard;
   late final NoticeBoard<AppNotice> _noticeBoard;
@@ -245,19 +253,24 @@ class BleHomeController extends ChangeNotifier {
       return;
     }
 
+    _sendingPolygon = true;
     _sendTracker.beginSend();
     notifyListeners();
-    final sent = await _connection.sendCleaningZone(zone);
-    if (_isDisposed) return;
-    if (sent) {
-      _sendTracker.succeed(List<MapPoint>.from(polygon));
-      // 送信完了の文言表示は通知バーに任せる。
-      notifyNotice(AppNotice.sendDone);
-    } else {
-      _sendTracker.failSend();
-      notifyNotice(AppNotice.sendFailed);
+    try {
+      final sent = await _connection.sendCleaningZone(zone);
+      if (_isDisposed) return;
+      if (sent) {
+        _sendTracker.succeed(List<MapPoint>.from(polygon));
+        // 送信完了の文言表示は通知バーに任せる。
+        notifyNotice(AppNotice.sendDone);
+      } else {
+        _sendTracker.failSend();
+        notifyNotice(AppNotice.sendFailed);
+      }
+      notifyListeners();
+    } finally {
+      _sendingPolygon = false;
     }
-    notifyListeners();
   }
 
   // ─────────────────────────────────────────
@@ -349,11 +362,15 @@ class BleHomeController extends ChangeNotifier {
   Future<void> _startAutoConnect() async {
     if (_autoConnectStarted || _isDisposed) return;
     _autoConnectStarted = true;
-    if (!await _requestPermissions() || _isDisposed) return;
-    _connection.startAutoConnect();
-    addLog(AppStrings.autoConnectGuide);
-    notifyNotice(AppNotice.autoConnectStarted);
-    unawaited(_connection.scanAndConnect());
+    try {
+      if (!await _requestPermissions() || _isDisposed) return;
+      _connection.startAutoConnect();
+      addLog(AppStrings.autoConnectGuide);
+      notifyNotice(AppNotice.autoConnectStarted);
+      unawaited(_connection.scanAndConnect());
+    } catch (e) {
+      addLog('❌ 自動接続の開始に失敗しました: $e');
+    }
   }
 
   Future<bool> _requestPermissions() async {
@@ -374,27 +391,36 @@ class BleHomeController extends ChangeNotifier {
     final up = status == BleStatus.connected || status == BleStatus.sending;
     final becameUp = up && !_linkUp;
     _linkUp = up;
+    _status = status;
+
+    if (status == BleStatus.sending) {
+      // 送信中はBTアイコンを反応させない。送信表示は送信ボタンと
+      // 独立通知バー側に任せ、接続表示は維持する。
+      // 地図受信や予定同期など背景転送中のみ清掃送信ボタンの汚染を避ける。
+      final backgroundTransfer = (_robotMapReceiver?.busy ?? false);
+      if (!backgroundTransfer) {
+        _sendTracker.markSending();
+      }
+      if (becameUp) {
+        _scheduleCoordinator?.onLinkEstablished();
+      }
+      notifyListeners();
+      return;
+    }
+
+    if (!_sendingPolygon) {
+      _sendTracker.isSending = false;
+    }
     if (becameUp) {
-      // _status の更新後に走らせる（同期は接続済みを前提にする）。
       _scheduleCoordinator?.onLinkEstablished();
     }
-    // 送信中はBTアイコンを反応させない。送信表示は送信ボタンと
-    // 独立通知バー側に任せ、接続表示は維持する。
-    // BLE層内部の status は sending になるため自動再スキャン抑止は効く。
-    if (status == BleStatus.sending) {
-      _status = status;
-      _sendTracker.markSending();
+    // 送信成功後の connected -> sending -> connected など、表示上の状態が
+    // 変わっていない場合は「接続済み」を再表示しない。
+    if (status == _lastAnnouncedStatus) {
       notifyListeners();
       return;
     }
-    _sendTracker.isSending = false;
-    // 送信成功後の connected -> connected など、状態が変わっていない場合は
-    // 「接続済み」を再表示しない（送信のたびにアイコンが膨らむのを防ぐ）。
-    if (status == _status) {
-      notifyListeners();
-      return;
-    }
-    _status = status;
+    _lastAnnouncedStatus = status;
     _statusBoard.show(AppStrings.bleStatusLabel(status));
   }
 
@@ -414,8 +440,14 @@ class BleHomeController extends ChangeNotifier {
     _isDisposed = true;
     _connection.stopAutoConnect();
     unawaited(_connection.dispose());
-    _scheduleCoordinator?.dispose();
-    _robotMapReceiver?.dispose();
+    _scheduleCoordinator?.removeListener(_guardedNotify);
+    if (_ownsScheduleCoordinator) {
+      _scheduleCoordinator?.dispose();
+    }
+    if (_ownsRobotMapReceiver) {
+      _robotMapReceiver?.dispose();
+    }
+    _catalog.removeListener(_guardedNotify);
     _catalog.dispose();
     _statusBoard.dispose();
     _noticeBoard.dispose();

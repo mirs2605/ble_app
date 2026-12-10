@@ -96,6 +96,15 @@ class BleRequestChannel {
 
   bool get isBusy => _busy;
 
+  void _safeLog(String message) {
+    try {
+      _log(message);
+    } catch (_) {}
+  }
+
+  String _describeAdapterError(BleAdapterException e) =>
+      e.detail ?? e.failure.name;
+
   /// [json] を送り、応答を返す。[quiet] は送信内容のログを省く（同期・分割受信で何度も呼ぶため）。
   Future<BleReply> request(
     Map<String, dynamic> json, {
@@ -103,52 +112,66 @@ class BleRequestChannel {
     bool quiet = false,
   }) async {
     if (!_link.isReady) {
-      _log('❌ 未接続です。先に接続してください。');
+      _safeLog('❌ 未接続です。先に接続してください。');
       return const BleReply(BleReplyStatus.notReady);
     }
     if (_busy) {
-      _log('⚠️ 送信中です。完了するまで次の送信はできません。');
+      _safeLog('⚠️ 送信中です。完了するまで次の送信はできません。');
       return const BleReply(BleReplyStatus.busy);
     }
 
-    _busy = true;
-    _link.beginTransfer();
+    late final String jsonStr;
+    late final List<int> bytes;
     try {
-      final jsonStr = jsonEncode(json);
-      final bytes = utf8.encode('$jsonStr\n');
+      jsonStr = jsonEncode(json);
+      bytes = utf8.encode('$jsonStr\n');
+    } catch (e) {
+      _safeLog('❌ $labelデータを変換できません: $e');
+      return const BleReply(BleReplyStatus.tooLarge);
+    }
+    if (bytes.length > maxPayloadBytes) {
+      _safeLog('❌ $labelデータが大きすぎます (${bytes.length} bytes)。');
+      return const BleReply(BleReplyStatus.tooLarge);
+    }
+
+    _busy = true;
+    try {
+      _link.beginTransfer();
       final expectsResponse = _adapter.hasReadableResponse;
       late final int payloadSize;
       try {
         payloadSize = await _adapter.currentPayloadSize();
       } on BleAdapterException {
-        _log('❌ BLEの送信可能サイズを取得できません。');
+        _safeLog('❌ BLEの送信可能サイズを取得できません。');
         await _link.abandonLink();
         return const BleReply(BleReplyStatus.linkFailed);
       }
-      if (bytes.length > maxPayloadBytes) {
-        _log('❌ $labelデータが大きすぎます (${bytes.length} bytes)。');
-        _link.endTransfer();
-        return const BleReply(BleReplyStatus.tooLarge);
+      if (payloadSize <= 0) {
+        _safeLog('❌ BLEの送信可能サイズを取得できません。');
+        await _link.abandonLink();
+        return const BleReply(BleReplyStatus.linkFailed);
       }
       if (!expectsResponse && bytes.length > payloadSize) {
-        _log('BLEサーバーが応答特性を持たず、分割データも再構成できないため送信を中止しました。MTUを確認してください。');
+        _safeLog('BLEサーバーが応答特性を持たず、分割データも再構成できないため送信を中止しました。MTUを確認してください。');
+        _busy = false;
         _link.endTransfer();
         return const BleReply(BleReplyStatus.tooLarge);
       }
       if (!quiet) {
-        _log('📤 $label送信中 (${bytes.length} bytes)...');
-        _log('   $jsonStr');
+        _safeLog('📤 $label送信中 (${bytes.length} bytes)...');
+        _safeLog('   $jsonStr');
       }
 
       try {
         await _adapter.writeChunks(BlePayloadChunker.split(bytes, payloadSize));
       } on BleAdapterException catch (e) {
-        _log('❌ 送信エラー: ${e.detail}');
+        _safeLog('❌ 送信エラー: ${_describeAdapterError(e)}');
         await _link.abandonLink();
         return const BleReply(BleReplyStatus.linkFailed);
       }
       if (!expectsResponse) {
-        _log('BLE書き込み完了。サーバーからACKが返らないため、ROSでの受信・計画結果はPC側で確認してください。');
+        _safeLog('BLE書き込み完了。サーバーからACKが返らないため、ROSでの受信・計画結果はPC側で確認してください。');
+        _busy = false;
         _link.endTransfer();
         return const BleReply(BleReplyStatus.writtenWithoutResponse);
       }
@@ -156,15 +179,16 @@ class BleRequestChannel {
         final response = await _adapter.readResponse(timeout: responseTimeout);
         // 応答が届いた以上、回線は生きている。中身の拒否（NACK など）は
         // 呼び出し側の失敗であり、接続は保つ。
+        _busy = false;
         _link.endTransfer();
         return BleReply(BleReplyStatus.received, response);
       } on BleAdapterException catch (e) {
-        _log('❌ 送信エラー: ${e.detail}');
+        _safeLog('❌ 送信エラー: ${_describeAdapterError(e)}');
         await _link.abandonLink();
         return const BleReply(BleReplyStatus.linkFailed);
       }
     } catch (e) {
-      _log('❌ 送信エラー: $e');
+      _safeLog('❌ 送信エラー: $e');
       await _link.abandonLink();
       return const BleReply(BleReplyStatus.linkFailed);
     } finally {

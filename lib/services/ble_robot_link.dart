@@ -22,21 +22,27 @@ class BleRobotLink implements RobotLink {
     required void Function(BleStatus status) onStatusChanged,
     BleAdapter? adapter,
   }) {
+    void safeLog(String message) {
+      try {
+        onLog(message);
+      } catch (_) {}
+    }
+
     final connection = BleService(
-      onLog: onLog,
+      onLog: safeLog,
       onStatusChanged: onStatusChanged,
       adapter: adapter,
     );
     final channel = BleRequestChannel(
       adapter: connection.adapter,
       link: connection,
-      onLog: onLog,
+      onLog: safeLog,
     );
     return BleRobotLink._(
       connection,
-      CleaningZoneClient(channel: channel, onLog: onLog),
-      ScheduleClient(channel: channel, onLog: onLog),
-      RobotMapClient(channel: channel, onLog: onLog),
+      CleaningZoneClient(channel: channel, onLog: safeLog),
+      ScheduleClient(channel: channel, onLog: safeLog),
+      RobotMapClient(channel: channel, onLog: safeLog),
     );
   }
 

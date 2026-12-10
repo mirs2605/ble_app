@@ -259,6 +259,25 @@ void main() {
     expect(controller.sendButtonState, SendButtonState.sending);
   });
 
+  test('connected→sending→connectedの復帰で接続済みバナーを再表示しない', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    conn.emit(BleStatus.connected);
+    expect(controller.statusAnnouncement, '接続済み');
+
+    // バナーが消えた後に送信→完了しても「接続済み」は再表示しない。
+    await Future<void>.delayed(const Duration(seconds: 4));
+    expect(controller.statusAnnouncement, isNull);
+
+    conn.emit(BleStatus.sending);
+    conn.emit(BleStatus.connected);
+    expect(controller.status, BleStatus.connected);
+    expect(controller.statusAnnouncement, isNull);
+  });
+
   test('状態変化でラベル表示される', () async {
     final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
     final controller = buildController(connection: conn);
