@@ -86,6 +86,7 @@ class BleHomeController extends ChangeNotifier {
   late final ScheduleCoordinator? _scheduleCoordinator;
   late final bool _ownsScheduleCoordinator;
   RobotMapReceiver? _robotMapReceiver;
+  MapReceiveHost? _cachedMapReceiveHost;
   late final bool _ownsRobotMapReceiver;
 
   /// 接続が確立している間 true。接続の確立直後に一度だけ同期するための印。
@@ -149,10 +150,11 @@ class BleHomeController extends ChangeNotifier {
     clearSelection();
   }
 
-  /// マップを追加してアクティブにする。
-  Future<void> addMap(MapConfig config) async {
-    if (!await _catalog.add(config) || _isDisposed) return;
+  /// マップを追加してアクティブにする。登録できたら true。
+  Future<bool> addMap(MapConfig config) async {
+    if (_isDisposed || !await _catalog.add(config) || _isDisposed) return false;
     clearSelection();
+    return true;
   }
 
   /// マップを削除する。アクティブマップは削除不可。
@@ -329,15 +331,19 @@ class BleHomeController extends ChangeNotifier {
       connection: _connection,
       saveImage: storage.saveBytes,
       deleteImage: storage.delete,
-      addMap: addMap,
+      addMap: (config) async {
+        final added = await addMap(config);
+        if (!added) throw StateError('地図を登録できませんでした');
+      },
       isConnected: () => _status == BleStatus.connected,
       onLog: addLog,
     );
+    if (_isDisposed) receiver.dispose();
     return receiver;
   }();
 
   /// 地図管理ダイアログに渡す、ロボットの地図を受信するための窓口。
-  MapReceiveHost get mapReceiveHost {
+  MapReceiveHost get mapReceiveHost => _cachedMapReceiveHost ??= () {
     final receiver = _mapReceiver;
     return MapReceiveHost(
       listenable: Listenable.merge([receiver, this]),
@@ -345,7 +351,7 @@ class BleHomeController extends ChangeNotifier {
       progress: () => receiver.busy ? receiver.progress : null,
       onReceive: receiver.receive,
     );
-  }
+  }();
 
   /// 送信ボタン活性条件。数値タブはフォーム値で判定する。
   bool canSendPolygon(List<MapPoint> polygon) =>

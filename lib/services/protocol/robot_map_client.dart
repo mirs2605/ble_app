@@ -58,10 +58,21 @@ class RobotMapClient implements RobotMapSource {
     RobotMapInfo info, {
     void Function(int received, int total)? onProgress,
   }) async {
+    if (info.size <= 0 || info.size > RobotMapInfo.maxBytes) {
+      _log('❌ 地図の大きさが範囲外です (${info.size} bytes)。');
+      return null;
+    }
     final data = BytesBuilder(copy: false);
     var received = 0;
+    var chunks = 0;
+    final maxChunks = ((info.size + mapChunkBytes - 1) ~/ mapChunkBytes) * 4 + 16;
     onProgress?.call(0, info.size);
     while (received < info.size) {
+      if (chunks >= maxChunks) {
+        _log('❌ 地図データの分割数が多すぎるため中止しました ($received/${info.size} bytes)。');
+        return null;
+      }
+      chunks++;
       final length = min(mapChunkBytes, info.size - received);
       final offset = received;
       final reply = await _channel.request(
@@ -96,7 +107,9 @@ class RobotMapClient implements RobotMapSource {
     required int maxLength,
   }) {
     final json = decodeJsonObject(bytes);
-    if (json == null || json['offset'] != offset) return null;
+    if (json == null || json['offset'] is! int || json['offset'] != offset) {
+      return null;
+    }
     final encoded = json['data'];
     if (encoded is! String) return null;
     try {

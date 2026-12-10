@@ -51,31 +51,47 @@ class RobotMapReceiver extends ChangeNotifier {
 
   /// 受信して地図を登録する。成功したら true。失敗の理由はログに出す。
   Future<bool> receive() async {
-    if (_busy) return false;
+    if (_disposed || _busy) return false;
     if (!isConnected()) {
       onLog('❌ 未接続です。先に接続してください。');
       return false;
     }
+    String? savedPath;
     _busy = true;
     _progress = 0;
-    _changed();
-    String? savedPath;
     try {
+      _changed();
       final info = await connection.pullMapInfo();
-      if (info == null) return false;
+      if (_disposed || info == null) return false;
       onLog(AppStrings.mapReceiveStart(info.name, info.size));
 
       final data = await connection.pullMapData(
         info,
         onProgress: (received, total) {
-          _progress = total == 0 ? 0 : received / total;
+          if (_disposed) return;
+          _progress = total <= 0 ? 0 : (received / total).clamp(0.0, 1.0);
           _changed();
         },
       );
-      if (data == null) return false;
+      if (_disposed || data == null) return false;
+
+      if (info.isPgm) {
+        final headerSize = pgmDimensions(data);
+        if (headerSize.$1 != info.width || headerSize.$2 != info.height) {
+          onLog(
+            '❌ 地図の寸法が説明と違います '
+            '(説明 ${info.width}×${info.height} / 実際 ${headerSize.$1}×${headerSize.$2})。',
+          );
+          return false;
+        }
+      }
 
       final png = info.isPgm ? await pgmToPng(data) : data;
-      final size = pngDimensions(png);
+      if (_disposed) return false;
+      final size = info.isPgm
+          ? pngDimensions(png)
+          : await decodePngDimensions(png);
+      if (_disposed) return false;
       if (size == null) {
         onLog('❌ 受信した地図が画像として読めません。');
         return false;
@@ -88,7 +104,9 @@ class RobotMapReceiver extends ChangeNotifier {
         return false;
       }
 
+      if (_disposed) return false;
       savedPath = await saveImage(png);
+      if (_disposed) return false;
       await addMap(
         MapConfig(
           name: info.name,
@@ -100,19 +118,24 @@ class RobotMapReceiver extends ChangeNotifier {
           imageHeight: info.height.toDouble(),
         ),
       );
+      if (_disposed) return false;
       savedPath = null;
       onLog(AppStrings.mapReceiveDone(info.name));
       return true;
     } on FormatException catch (e) {
-      onLog('❌ 地図を変換できませんでした: ${e.message}');
+      if (!_disposed) onLog('❌ 地図を変換できませんでした: ${e.message}');
       return false;
     } catch (e) {
-      onLog('❌ 地図を登録できませんでした: $e');
+      if (!_disposed) onLog('❌ 地図を登録できませんでした: $e');
       return false;
     } finally {
-      // 登録まで進まなかった画像は残さない。
+      // 登録まで進まなかった画像は残さない（削除失敗しても _busy を必ず解除する）。
       final orphan = savedPath;
-      if (orphan != null) await deleteImage(orphan);
+      if (orphan != null) {
+        try {
+          await deleteImage(orphan);
+        } catch (_) {}
+      }
       _busy = false;
       _progress = 0;
       _changed();

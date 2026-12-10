@@ -59,8 +59,14 @@ class RobotMapInfo {
       throw const FormatException('format は png か pgm にしてください');
     }
     final rawName = json['name'];
-    final name = rawName is String && rawName.trim().isNotEmpty
-        ? rawName.trim()
+    if (rawName != null && rawName is! String) {
+      throw const FormatException('name は文字列にしてください');
+    }
+    final cleanedName = (rawName as String?)
+        ?.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ')
+        .trim();
+    final name = cleanedName != null && cleanedName.isNotEmpty
+        ? (cleanedName.length > 64 ? cleanedName.substring(0, 64) : cleanedName)
         : 'ロボットの地図';
     final size = integer('size');
     final width = integer('width');
@@ -74,6 +80,14 @@ class RobotMapInfo {
     }
     if (resolution <= 0) {
       throw const FormatException('resolution は 0 より大きくしてください');
+    }
+    final widthMeters = width * resolution;
+    final heightMeters = height * resolution;
+    if (!widthMeters.isFinite ||
+        widthMeters <= 0 ||
+        !heightMeters.isFinite ||
+        heightMeters <= 0) {
+      throw const FormatException('地図の実寸法が範囲外です');
     }
     final crc = json['crc32'];
     if (crc != null && (crc is! int || crc < 0 || crc > 0xFFFFFFFF)) {
@@ -97,10 +111,10 @@ class RobotMapInfo {
 int crc32(List<int> bytes) {
   var crc = 0xFFFFFFFF;
   for (final byte in bytes) {
-    crc ^= byte;
+    crc ^= (byte & 0xFF);
     for (var bit = 0; bit < 8; bit++) {
-      crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+      crc = (crc & 1) != 0 ? (crc >>> 1) ^ 0xEDB88320 : (crc >>> 1);
     }
   }
-  return crc ^ 0xFFFFFFFF;
+  return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
 }

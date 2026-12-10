@@ -68,6 +68,18 @@ void main() {
     test('crc32 は標準の値と一致する', () {
       expect(crc32(ascii.encode('123456789')), 0xCBF43926);
       expect(crc32(const []), 0);
+      expect(crc32(const [-1]), crc32(const [0xFF]));
+    });
+
+    test('極端なresolutionや非Stringのnameは FormatException', () {
+      expect(
+        () => RobotMapInfo.fromJson({..._infoJson(), 'resolution': 1e308}),
+        throwsFormatException,
+      );
+      expect(
+        () => RobotMapInfo.fromJson({..._infoJson(), 'name': 123}),
+        throwsFormatException,
+      );
     });
   });
 
@@ -107,6 +119,54 @@ void main() {
 
     test('PNGでないデータの寸法は null', () {
       expect(pngDimensions(Uint8List.fromList([1, 2, 3])), isNull);
+    });
+
+    test('P2の負値・256以上の画素値や余分なデータは FormatException', () async {
+      await expectLater(
+        pgmToPng(Uint8List.fromList(ascii.encode('P2\n2 2\n255\n0 -1 2 3\n'))),
+        throwsFormatException,
+      );
+      await expectLater(
+        pgmToPng(Uint8List.fromList(ascii.encode('P2\n2 2\n255\n0 256 2 3\n'))),
+        throwsFormatException,
+      );
+      await expectLater(
+        pgmToPng(
+          Uint8List.fromList(ascii.encode('P2\n2 2\n255\n0 1 2 3 99\n')),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        pgmToPng(
+          Uint8List.fromList(ascii.encode('P2\n2 2\n255\n0x0 1 2 3\n')),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    testWidgets('P5のCRLF区切りを正しく読み、余分バイトやコメント破損は拒否する', (tester) async {
+      await tester.runAsync(() async {
+        final crlfP5 = Uint8List.fromList([
+          ...ascii.encode('P5\r\n2 2\r\n255\r\n'),
+          10, 20, 30, 40,
+        ]);
+        final png = await pgmToPng(crlfP5);
+        expect(pngDimensions(png), (2, 2));
+
+        // 余分な末尾バイトは拒否する。
+        final trailing = Uint8List.fromList([
+          ...ascii.encode('P5\n2 2\n255\n'),
+          10, 20, 30, 40, 50,
+        ]);
+        await expectLater(pgmToPng(trailing), throwsFormatException);
+
+        // maxValue直後に空白ではなくコメントが来る破損データも画素化しない。
+        final commented = Uint8List.fromList([
+          ...ascii.encode('P5\n2 2\n255#comment\n'),
+          10, 20, 30, 40,
+        ]);
+        await expectLater(pgmToPng(commented), throwsFormatException);
+      });
     });
   });
 
@@ -324,6 +384,53 @@ void main() {
 
         expect(await receiver.receive(), isFalse);
         expect(deleted, ['/maps/0.png']);
+        expect(receiver.busy, isFalse);
+      });
+    });
+
+    testWidgets('24バイトの偽装PNG（IDAT欠落）は登録を拒否する', (tester) async {
+      await tester.runAsync(() async {
+        final fakePng = Uint8List.fromList([
+          0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+          0x00, 0x00, 0x00, 0x0D, // length 13
+          0x49, 0x48, 0x44, 0x52, // 'IHDR'
+          0x00, 0x00, 0x00, 0x04, // width = 4
+          0x00, 0x00, 0x00, 0x02, // height = 2
+        ]);
+        conn
+          ..mapInfo = RobotMapInfo.fromJson(
+            _infoJson(format: 'png', size: fakePng.length, width: 4, height: 2),
+          )
+          ..mapData = fakePng;
+        final receiver = build();
+
+        expect(await receiver.receive(), isFalse);
+        expect(added, isEmpty);
+      });
+    });
+
+    testWidgets('dispose後のreceiveは保存・登録せずfalseを返し、deleteImage失敗でもbusy解除する', (tester) async {
+      await tester.runAsync(() async {
+        final pgm = _pgm(4, 2);
+        conn
+          ..mapInfo = RobotMapInfo.fromJson(
+            _infoJson(format: 'pgm', size: pgm.length),
+          )
+          ..mapData = pgm;
+        final disposedReceiver = build()..dispose();
+        expect(await disposedReceiver.receive(), isFalse);
+        expect(added, isEmpty);
+
+        // deleteImageが例外を投げてもbusyが永久固着しない。
+        final receiver = RobotMapReceiver(
+          connection: conn,
+          saveImage: (_) async => '/maps/fail.png',
+          deleteImage: (_) async => throw StateError('fs error'),
+          addMap: (_) async => throw StateError('db error'),
+          isConnected: () => true,
+          onLog: logs.add,
+        );
+        expect(await receiver.receive(), isFalse);
         expect(receiver.busy, isFalse);
       });
     });
