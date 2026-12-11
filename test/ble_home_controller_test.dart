@@ -47,16 +47,28 @@ class FakeBleConnection implements BleConnection {
   final List<CleaningScheduleMission> schedules = [];
   int cancelScheduleCalls = 0;
 
+  String? deviceId;
+  CleaningScheduleState? scheduleState;
+
   @override
-  Future<bool> sendCleaningSchedule(CleaningScheduleMission schedule) async {
+  String? get scheduleDeviceId => deviceId;
+
+  @override
+  Future<CleaningScheduleState?> getCleaningSchedule() async => scheduleState;
+
+  @override
+  Future<CleaningScheduleState?> sendCleaningSchedule(
+    CleaningScheduleMission schedule, {
+    required CleaningScheduleState expected,
+  }) async {
     schedules.add(schedule);
-    return sendResult;
+    return sendResult ? scheduleState : null;
   }
 
   @override
-  Future<bool> cancelCleaningSchedule() async {
+  Future<CleaningScheduleState?> cancelCleaningSchedule(int revision) async {
     cancelScheduleCalls++;
-    return sendResult;
+    return sendResult ? scheduleState : null;
   }
 
   @override

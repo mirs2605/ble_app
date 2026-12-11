@@ -1,59 +1,44 @@
-# 定時清掃の BLE 契約案
+# 定時清掃の BLE 契約
 
-状態: **アプリ側は実装済み。ロボット側は未実装**（この契約に沿った実装が必要）。
+機体側のスケジューラが週次予約を1件保持し、機体の時計で開始時刻を判定する。
+アプリは BLE で予約を取得・保存・削除する。機体側の `ble_server` は
+`/cleaning_schedule/manage` にリクエストを中継する。
+機体で `enable_schedule_ble` を有効にし、認証付きの Bluetooth ペアリングを設定する。
 
-## 責任分担
+## リクエスト
 
-| 担当 | 責任 | しないこと |
-|---|---|---|
-| アプリ | 予定（時刻・曜日・範囲）を作り、BLE で送る。解除も送る | 時刻の判定、清掃の開始 |
-| `ble_server` | 受信した JSON を検証して ROS のトピックへ publish し、`ACK` / `NACK` を返す | 予定の保持、時刻の判定（Bluetooth の入口に徹する） |
-| スケジューラ（新規ノード。置き場所は coverage 側などチームで決める） | 予定を保持・永続化し、時刻になったら `/cleaning_zone` に publish する | BLE の扱い |
+予約のリクエストは `!\n` に続けて JSON と改行を送る。全体は最大 4096 bytes。
+各リクエストに16桁の16進数で `request_id` を付ける。
 
-既存の流れ（`/cleaning_zone` → `coverage_bridge` → Nav2）はそのまま使う。スケジューラは「人の代わりに範囲を送る」だけの役。
+| `type` | 用途 | `request_id` 以外の項目 |
+| --- | --- | --- |
+| `cleaning_schedule_get` | 予約と機体の設定を取得 | なし |
+| `cleaning_schedule` | 予約を作成または上書き | `revision`、`map_revision`、`timezone`、`time`、`weekdays`、`frame_id`、`polygon` |
+| `cleaning_schedule_cancel` | 予約を削除 | `revision` |
 
-```
-アプリ ──BLE──▶ ble_server ──/cleaning_schedule──▶ スケジューラ ──/cleaning_zone──▶ coverage_bridge ─▶ Nav2
-                         └─/cleaning_schedule_cancel─▶
-```
+`time` は機体のタイムゾーンでの24時間表記 `HH:MM`。
+`weekdays` は ISO 8601 の曜日（1=月、7=日）を昇順で1つ以上指定する。
+`polygon` は `map` 座標系の清掃範囲 [m] で、末尾に始点を含む。
+保存・削除には取得時の更新番号 `revision` を用いる。
+保存には機体が返した現在の地図識別子 `map_revision` も必要になる。
 
-## 送信 JSON
+## 応答
 
-どちらも既存と同じ流儀（JSON + LF 区切り、最大 4096 bytes、`ACK` / `NACK`）。
+`@<request_id>:<offset>\n` を書き込み、応答 Characteristic から1ページを読む。
+`offset` は応答先頭からの位置 [bytes] を4桁の16進数で指定する。準備中は `WAIT` が返る。
+データページは `P` の1 byte、ビッグエンディアンの位置2 bytes、UTF-8のデータで構成する。
+アプリはページの位置と JSON の `request_id` を照合し、末尾の改行まで最大 8192 bytes を連結する。
 
-### 予約（`type: cleaning_schedule`）
-
-```json
-{
-  "type": "cleaning_schedule",
-  "frame_id": "map",
-  "time": "09:30",
-  "weekdays": [1, 3, 5],
-  "polygon": [{"x":1.0,"y":1.0}, {"x":4.0,"y":1.0}, {"x":4.0,"y":3.0}, {"x":1.0,"y":3.0}, {"x":1.0,"y":1.0}]
-}
-```
-
-- `time`: `HH:MM`（24時間制、ロボットのローカル時刻）。
-- `weekdays`: 1=月 〜 7=日（ISO 8601）。昇順・重複なし・空は不可。
-- `polygon`: `cleaning_zone` と同じ。閉路（末尾=始点）、検証ルールも同じ。
-- 予定は **1件だけ**。再度送ると上書きする（複数予定は今回の対象外）。
-
-### 解除（`type: cleaning_schedule_cancel`）
-
-```json
-{"type": "cleaning_schedule_cancel"}
-```
-
-## ロボット側の実装で決めてほしいこと（未決）
-
-- 予定の保存先（再起動後も残すか）。アプリは予定を読み戻せないため、残さない場合は「再起動で消える」とアプリ側で見せる必要がある。
-- 時刻の基準（ロボットの時計・タイムゾーン。WSL シミュレーションでは PC の時計）。
-- 時刻になったときにロボットが走行中・充電中・Nav2 未起動だった場合の扱い（スキップするか、遅れて開始するか）。
-- 実行したことをアプリへ返すか（`/coverage/state` の受信表示 backlog #12 と合わせて検討）。
+応答の JSON には `status`、`revision`、`map_revision`、`timezone`、`next_run`、
+`last_result`、`schedule` が含まれる。`schedule` は保存済みの予約と登録時の地図識別子を持ち、
+予約が空なら `null` になる。
+`upcoming_days` がある場合は、`next_run` の地方日付を0日目とした実行日 [日] を表す。
+`status` が `conflict` のとき、アプリは機体から返された状態を保存してユーザーに更新を通知する。
+通信が切れた場合は再接続後に取得し、機体に保存された内容を確認する。
 
 ## アプリ側の実装
 
-- モデル: `lib/models/cleaning_schedule.dart`
-- 送信: `BleConnection.sendCleaningSchedule` / `cancelCleaningSchedule`（`BleService` が `_sendJson` で送る）
-- 画面: 地図タブ下部中央の時計ボタン → `lib/widgets/schedule_dialog.dart`
-- テスト: `test/cleaning_schedule_test.dart`
+- 予約の内容と機体の応答を `lib/models/cleaning_schedule.dart` で扱う。
+- `BleService` がリクエストを送信し、分割された応答を連結する。
+- 地図タブの時計ボタンから `lib/widgets/schedule_dialog.dart` のタイムラインを開く。
+- `test/cleaning_schedule_test.dart` で分割応答、更新番号、予約表示を検証する。
