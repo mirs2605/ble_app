@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// 2次元座標モデル (メートル単位)
 class MapPoint {
   final double x;
@@ -68,8 +70,8 @@ class CleaningZoneMission {
     if (pts.isNotEmpty && pts.first == pts.last) {
       pts.removeLast();
     }
-    if (!(type.isNotEmpty &&
-        frameId.isNotEmpty &&
+    if (!(type.trim().isNotEmpty &&
+        frameId.trim().isNotEmpty &&
         pts.length >= minPoints &&
         pts.every(
           (p) =>
@@ -88,6 +90,22 @@ class CleaningZoneMission {
     }
 
     if (_signedAreaOf(pts).abs() < minArea) return false;
+
+    // 隣接辺の180度折り返し（同一線分上を逆戻りする重複）を拒否する。
+    // 直線上の分割頂点（0度前進）は許容する。
+    const eps = 1e-12;
+    for (var i = 0; i < pts.length; i++) {
+      final prev = pts[(i - 1 + pts.length) % pts.length];
+      final curr = pts[i];
+      final next = pts[(i + 1) % pts.length];
+      final crossVal = _cross(prev, curr, next);
+      if (crossVal.abs() <= eps) {
+        final dotVal =
+            (prev.x - curr.x) * (next.x - curr.x) +
+            (prev.y - curr.y) * (next.y - curr.y);
+        if (dotVal > 0) return false;
+      }
+    }
 
     for (var i = 0; i < pts.length; i++) {
       final a = pts[i];
@@ -113,14 +131,29 @@ class CleaningZoneMission {
     return area / 2;
   }
 
+  static double _cross(MapPoint p, MapPoint q, MapPoint r) =>
+      (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+
+  static bool _onSegment(MapPoint p, MapPoint q, MapPoint r, double eps) =>
+      q.x >= math.min(p.x, r.x) - eps &&
+      q.x <= math.max(p.x, r.x) + eps &&
+      q.y >= math.min(p.y, r.y) - eps &&
+      q.y <= math.max(p.y, r.y) + eps;
+
   bool _segmentsIntersect(MapPoint a, MapPoint b, MapPoint c, MapPoint d) {
-    double cross(MapPoint p, MapPoint q, MapPoint r) =>
-        (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    final abC = cross(a, b, c);
-    final abD = cross(a, b, d);
-    final cdA = cross(c, d, a);
-    final cdB = cross(c, d, b);
-    return (abC > 0 && abD < 0 || abC < 0 && abD > 0) &&
-        (cdA > 0 && cdB < 0 || cdA < 0 && cdB > 0);
+    const eps = 1e-12;
+    final abC = _cross(a, b, c);
+    final abD = _cross(a, b, d);
+    final cdA = _cross(c, d, a);
+    final cdB = _cross(c, d, b);
+    if ((abC > eps && abD < -eps || abC < -eps && abD > eps) &&
+        (cdA > eps && cdB < -eps || cdA < -eps && cdB > eps)) {
+      return true;
+    }
+    if (abC.abs() <= eps && _onSegment(a, c, b, eps)) return true;
+    if (abD.abs() <= eps && _onSegment(a, d, b, eps)) return true;
+    if (cdA.abs() <= eps && _onSegment(c, a, d, eps)) return true;
+    if (cdB.abs() <= eps && _onSegment(c, b, d, eps)) return true;
+    return false;
   }
 }

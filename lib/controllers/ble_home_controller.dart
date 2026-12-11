@@ -3,54 +3,102 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../models/app_notice.dart';
-import '../models/cleaning_schedule.dart';
 import '../models/cleaning_zone.dart';
 import '../models/map_config.dart';
+import '../models/map_geometry.dart';
+import '../models/map_receive_host.dart';
+import '../models/schedule_dialog_host.dart';
+import '../models/schedule_entry.dart';
+import '../models/shape_template.dart';
 import '../models/send_button_state.dart';
 import '../services/ble_connection.dart';
 import '../services/ble_service.dart';
 import '../services/map_config_repository.dart';
+import '../services/map_image_storage.dart';
 import '../services/map_selection_controller.dart';
 import '../services/permission_gateway.dart';
+import '../services/schedule_repository.dart';
 import '../theme/app_strings.dart';
+import 'log_buffer.dart';
+import 'map_catalog.dart';
 import 'notice_board.dart';
+import 'robot_map_receiver.dart';
+import 'schedule_coordinator.dart';
 import 'send_mission_tracker.dart';
 
-/// 画面の協調役（facade）。BLE接続・権限・送信進行・時限表示の
-/// 詳細は [BleConnection] / [PermissionGateway] / [SendMissionTracker] /
-/// [NoticeBoard] に委ね、このクラスは配線と公開状態に徹する。
+/// 画面の協調役（facade）。BLE接続・権限・送信進行・時限表示・予定同期・
+/// ログ保持の詳細は [BleConnection] / [PermissionGateway] / [SendMissionTracker] /
+/// [NoticeBoard] / [ScheduleCoordinator] / [LogBuffer] に委ね、
+/// このクラスは配線と公開状態に徹する。
 class BleHomeController extends ChangeNotifier {
   BleHomeController({
     BleConnectionFactory? connectionFactory,
     PermissionGateway? permissionGateway,
     MapConfigRepository? mapRepository,
+    ScheduleRepository? scheduleRepository,
+    ScheduleCoordinator? scheduleCoordinator,
+    RobotMapReceiver? robotMapReceiver,
+    MapImageStorage Function()? mapImageStorageFactory,
+    LogBuffer? logBuffer,
   }) : _permissions = permissionGateway ?? const DefaultPermissionGateway(),
-       _mapRepo = mapRepository ?? MapConfigRepository.instance {
-    _connection = (connectionFactory ?? BleService.new)(
+       _catalog = MapCatalog(
+         repository: mapRepository ?? MapConfigRepository.instance,
+       ),
+       _mapImageStorageFactory =
+           mapImageStorageFactory ?? MapImageStorage.new,
+       _logBuffer = logBuffer ?? LogBuffer() {
+    _robotMapReceiver = robotMapReceiver;
+    _ownsRobotMapReceiver = robotMapReceiver == null;
+    _connection = (connectionFactory ?? BleRobotLink.new)(
       onLog: _addServiceLog,
       onStatusChanged: _handleStatusChanged,
     );
+    if (scheduleCoordinator != null) {
+      _scheduleCoordinator = scheduleCoordinator;
+      _ownsScheduleCoordinator = false;
+    } else if (scheduleRepository != null) {
+      _scheduleCoordinator = ScheduleCoordinator(
+        repository: scheduleRepository,
+        connection: _connection,
+        selectedPolygon: () => mapSelection.points,
+        isConnected: () => _linkUp,
+        onLog: addLog,
+        onNotice: notifyNotice,
+      );
+      _ownsScheduleCoordinator = true;
+    } else {
+      _scheduleCoordinator = null;
+      _ownsScheduleCoordinator = false;
+    }
+    _scheduleCoordinator?.addListener(_guardedNotify);
+    _catalog.addListener(_guardedNotify);
     _statusBoard = NoticeBoard<String>(onChanged: _guardedNotify);
     _noticeBoard = NoticeBoard<AppNotice>(onChanged: _guardedNotify);
     unawaited(_startAutoConnect());
     unawaited(_loadMapConfig());
   }
 
-  late final BleConnection _connection;
+  late final RobotLink _connection;
   final PermissionGateway _permissions;
-  final MapConfigRepository _mapRepo;
+  final MapCatalog _catalog;
+  final MapImageStorage Function() _mapImageStorageFactory;
+  final LogBuffer _logBuffer;
+  late final ScheduleCoordinator? _scheduleCoordinator;
+  late final bool _ownsScheduleCoordinator;
+  RobotMapReceiver? _robotMapReceiver;
+  MapReceiveHost? _cachedMapReceiveHost;
+  late final bool _ownsRobotMapReceiver;
+
+  /// 接続が確立している間 true。接続の確立直後に一度だけ同期するための印。
+  bool _linkUp = false;
 
   BleStatus _status = BleStatus.idle;
+  BleStatus _lastAnnouncedStatus = BleStatus.idle;
+  bool _sendingPolygon = false;
   bool _permissionsPermanentlyDenied = false;
   late final NoticeBoard<String> _statusBoard;
   late final NoticeBoard<AppNotice> _noticeBoard;
   final SendMissionTracker _sendTracker = SendMissionTracker();
-
-  /// 現在表示中のマップ設定。DB読み込み完了まではBuiltinMapsのデフォルト値。
-  MapConfig _activeMapConfig = BuiltinMaps.gakuseigenkan;
-
-  /// マップ一覧。DB読み込み完了後に更新される。
-  List<MapConfig> _allMaps = [];
 
   /// 地図選択の唯一の所有者。MapSelectionAreaはこのインスタンスを
   /// 直接操作し、確定時にonChangedで通知する（値のミラーは持たない）。
@@ -59,7 +107,6 @@ class BleHomeController extends ChangeNotifier {
   /// フリーハンド描画中でないこと。MapSelectionAreaが報告する。
   /// ヒント表示条件（未選択かつ描画中でない）の後半を担う。
   bool _selectionIdle = true;
-  final List<String> _logs = [];
   int selectedTabIndex = 1;
   bool _isDisposed = false;
   bool _autoConnectStarted = false;
@@ -69,10 +116,10 @@ class BleHomeController extends ChangeNotifier {
   String? get statusAnnouncement => _statusBoard.value;
 
   /// 現在アクティブなマップ設定。
-  MapConfig get activeMapConfig => _activeMapConfig;
+  MapConfig get activeMapConfig => _catalog.active;
 
   /// 登録済みマップ一覧。
-  List<MapConfig> get allMaps => List.unmodifiable(_allMaps);
+  List<MapConfig> get allMaps => _catalog.all;
 
   /// 表示中の独立通知。一時通知（3秒）を優先し、なければ囲み促進のヒント。
   /// ヒント条件は従来の画面下表示と同一：未選択かつ描画中でないこと。
@@ -85,7 +132,7 @@ class BleHomeController extends ChangeNotifier {
 
   bool get sendCompleted => _sendTracker.sendCompleted;
   SendButtonState get sendButtonState => _sendTracker.buttonState;
-  List<String> get logs => List.unmodifiable(_logs);
+  List<String> get logs => _logBuffer.entries;
   List<MapPoint> get selectedMapPoints =>
       List<MapPoint>.unmodifiable(mapSelection.points);
   bool get canSendSelectedMap => canSendPolygon(mapSelection.points);
@@ -94,56 +141,26 @@ class BleHomeController extends ChangeNotifier {
     if (!_isDisposed) notifyListeners();
   }
 
-  /// DBからアクティブマップと一覧を読み込む。
-  Future<void> _loadMapConfig() async {
-    if (_isDisposed) return;
-    final active = await _mapRepo.activeMap();
-    final all = await _mapRepo.allMaps();
-    if (_isDisposed) return;
-    _activeMapConfig = active;
-    _allMaps = all;
-    notifyListeners();
-  }
+  Future<void> _loadMapConfig() => _catalog.load();
 
   /// アクティブマップを切り替える。
   Future<void> switchMap(MapConfig config) async {
-    if (_isDisposed) return;
-    final id = config.id;
-    if (id == null) return;
-    await _mapRepo.setActiveMap(id);
-    if (_isDisposed) return;
-    _activeMapConfig = config;
+    if (!await _catalog.switchTo(config) || _isDisposed) return;
     // マップ切り替え時は選択をリセットする。
     clearSelection();
-    notifyListeners();
   }
 
-  /// マップを追加してアクティブにする。
-  Future<void> addMap(MapConfig config) async {
-    if (_isDisposed) return;
-    final saved = await _mapRepo.addMap(config);
-    await _mapRepo.setActiveMap(saved.id!);
-    if (_isDisposed) return;
-    _activeMapConfig = saved;
-    _allMaps = await _mapRepo.allMaps();
+  /// マップを追加してアクティブにする。登録できたら true。
+  Future<bool> addMap(MapConfig config) async {
+    if (_isDisposed || !await _catalog.add(config) || _isDisposed) return false;
     clearSelection();
-    notifyListeners();
+    return true;
   }
 
   /// マップを削除する。アクティブマップは削除不可。
   Future<void> deleteMap(MapConfig config) async {
-    if (_isDisposed) return;
-    final id = config.id;
-    if (id == null) return;
-    try {
-      await _mapRepo.deleteMap(id);
-    } on StateError catch (e) {
-      addLog('❌ ${e.message}');
-      return;
-    }
-    if (_isDisposed) return;
-    _allMaps = await _mapRepo.allMaps();
-    notifyListeners();
+    final error = await _catalog.delete(config);
+    if (error != null) addLog('❌ $error');
   }
 
   void selectTab(int index) {
@@ -154,6 +171,36 @@ class BleHomeController extends ChangeNotifier {
 
   void setSelectedMapPoints(List<MapPoint> points) {
     mapSelection.points = List<MapPoint>.from(points);
+    _sendTracker.resetProgress();
+    notifyListeners();
+  }
+
+  /// 選択範囲の頂点数を変更する。すでに範囲が選択されていればその頂点数も変更する。
+  void setVertexCount(int count) {
+    final next = count.clamp(
+      MapGeometry.minFreehandVertexCount,
+      MapGeometry.maxFreehandVertexCount,
+    );
+    if (next == mapSelection.vertexCount &&
+        (!mapSelection.hasSelection || mapSelection.points.length == next)) {
+      return;
+    }
+    mapSelection.setVertexCount(next);
+    _sendTracker.resetProgress();
+    notifyListeners();
+  }
+
+  /// ひな形の形を選択範囲として地図中央に置く。頂点数もひな形に合わせる。
+  void applyShapeTemplate(ShapeTemplate template) {
+    mapSelection.applyTemplate(template, _catalog.active);
+    _sendTracker.resetProgress();
+    addLog(AppStrings.shapeTemplatePlacedLog(template.label));
+    notifyListeners();
+  }
+
+  /// 選択中の範囲を反時計回り（ROS map座標系）に [degrees] 度回転する。
+  void rotateSelection(double degrees) {
+    if (!mapSelection.rotateByDegrees(degrees, _catalog.active)) return;
     _sendTracker.resetProgress();
     notifyListeners();
   }
@@ -215,163 +262,103 @@ class BleHomeController extends ChangeNotifier {
       return;
     }
 
+    _sendingPolygon = true;
     _sendTracker.beginSend();
     notifyListeners();
-    final sent = await _connection.sendCleaningZone(zone);
-    if (_isDisposed) return;
-    if (sent) {
-      _sendTracker.succeed(List<MapPoint>.from(polygon));
-      // 送信完了の文言表示は通知バーに任せる。
-      notifyNotice(AppNotice.sendDone);
-    } else {
-      _sendTracker.failSend();
-      notifyNotice(AppNotice.sendFailed);
-    }
-    notifyListeners();
-  }
-
-  /// 選択範囲を予約に使用できるかを返す。
-  bool get hasValidScheduleSelection =>
-      CleaningZoneMission(polygon: mapSelection.points).isValid;
-
-  ScheduleView? _scheduleView;
-  Future<ScheduleView?>? _scheduleRefresh;
-
-  /// 接続中は機体の確定状態を取得し、切断中は最後に取得した状態を返す。
-  Future<ScheduleView?> refreshSchedule() async {
-    if (_scheduleRefresh case final pending?) return pending;
-    final pending = _loadSchedule();
-    _scheduleRefresh = pending;
     try {
-      return await pending;
-    } finally {
-      _scheduleRefresh = null;
-    }
-  }
-
-  Future<ScheduleView?> _loadSchedule() async {
-    final deviceId = _connection.scheduleDeviceId;
-    if (deviceId != null && _status == BleStatus.connected) {
-      final result = await _connection.getCleaningSchedule();
-      if (_isDisposed || deviceId != _connection.scheduleDeviceId) return null;
-      if (result != null && result.status == 'ok') {
-        return _rememberSchedule(deviceId, result);
+      final sent = await _connection.sendCleaningZone(zone);
+      if (_isDisposed) return;
+      if (sent) {
+        _sendTracker.succeed(List<MapPoint>.from(polygon));
+        // 送信完了の文言表示は通知バーに任せる。
+        notifyNotice(AppNotice.sendDone);
+      } else {
+        _sendTracker.failSend();
+        notifyNotice(AppNotice.sendFailed);
       }
-    }
-    try {
-      final cached = await _mapRepo.loadScheduleCache(deviceId);
-      if (_isDisposed || _connection.scheduleDeviceId != deviceId) return null;
-      return cached ??
-          (deviceId == null || _scheduleView?.deviceId == deviceId
-              ? _scheduleView?.cached
-              : null);
-    } catch (error) {
-      addLog('予約キャッシュを読み込めませんでした ($error)');
-      return null;
+      notifyListeners();
+    } finally {
+      _sendingPolygon = false;
     }
   }
 
-  Future<ScheduleView> _rememberSchedule(
-    String deviceId,
-    CleaningScheduleState state,
-  ) async {
-    final view = ScheduleView(
-      deviceId: deviceId,
-      syncedAt: DateTime.now(),
-      state: state,
-      isLive: true,
-    );
-    _scheduleView = view;
-    try {
-      await _mapRepo.saveScheduleCache(view);
-    } catch (error) {
-      addLog('予約キャッシュを保存できませんでした ($error)');
-    }
-    return view;
-  }
+  // ─────────────────────────────────────────
+  // 定時清掃の予定（ScheduleCoordinator へ委譲）
+  // ─────────────────────────────────────────
 
-  /// 表示中の更新番号を条件に、時刻・曜日・範囲の変更を保存する。
-  Future<void> sendSchedule({
+  /// 予定機能が使えるか（初期化時にリポジトリまたはコーディネータが渡されている）。
+  bool get scheduleAvailable => _scheduleCoordinator != null;
+
+  /// 予定タブ表示用のホスト窓口。
+  ScheduleDialogHost? get scheduleDialogHost =>
+      _scheduleCoordinator?.createDialogHost(extraListenable: this);
+
+  /// 画面に出す予定（削除済みを除く）。
+  List<ScheduleEntry> get schedules =>
+      _scheduleCoordinator?.schedules ?? const [];
+
+  /// 選択中の範囲で予定を追加できるか。
+  bool get canAddSchedule => _scheduleCoordinator?.canAdd ?? false;
+
+  /// 予定同期が可能か（接続中）。
+  bool get canSyncSchedules => _scheduleCoordinator?.canSync ?? false;
+
+  /// 選択中の範囲を予定として追加する。
+  Future<void> addSchedule({
     required int hour,
     required int minute,
     required Set<int> weekdays,
-    required ScheduleView expected,
-    required bool replaceZone,
-  }) async {
-    if (!_canEditSchedule(expected)) {
-      notifyNotice(AppNotice.sendFailed);
-      return;
-    }
-    final stored = expected.state.schedule;
-    final zone = replaceZone || stored == null
-        ? CleaningZoneMission(polygon: List<MapPoint>.of(mapSelection.points))
-        : stored.zone;
-    if (zone.polygon.isEmpty) {
-      notifyNotice(AppNotice.specifyRange);
-      return;
-    }
-    final schedule = CleaningScheduleMission(
-      hour: hour,
-      minute: minute,
-      weekdays: weekdays,
-      zone: zone,
-    );
-    if (!schedule.isValid ||
-        (!replaceZone &&
-            expected.state.reservedMapRevision != expected.state.mapRevision)) {
-      notifyNotice(AppNotice.invalidSchedule);
-      return;
-    }
-    final result = await _connection.sendCleaningSchedule(
-      schedule,
-      expected: expected.state,
-    );
-    await _showScheduleResult(
-      expected.deviceId,
-      result,
-      AppNotice.scheduleDone,
-    );
-  }
+  }) =>
+      _scheduleCoordinator?.addSchedule(
+        hour: hour,
+        minute: minute,
+        weekdays: weekdays,
+      ) ??
+      Future.value();
 
-  /// 表示中の予約を更新番号付きで削除する。
-  Future<void> cancelSchedule(ScheduleView expected) async {
-    if (!_canEditSchedule(expected)) {
-      notifyNotice(AppNotice.sendFailed);
-      return;
-    }
-    final result = await _connection.cancelCleaningSchedule(
-      expected.state.revision,
-    );
-    await _showScheduleResult(
-      expected.deviceId,
-      result,
-      AppNotice.scheduleCanceled,
-    );
-  }
+  /// 予定の有効/無効を切り替える。
+  Future<void> setScheduleEnabled(String id, bool enabled) =>
+      _scheduleCoordinator?.setScheduleEnabled(id, enabled) ?? Future.value();
 
-  bool _canEditSchedule(ScheduleView expected) =>
-      expected.isLive &&
-      _status == BleStatus.connected &&
-      _connection.scheduleDeviceId == expected.deviceId;
+  /// 予定を削除する（墓標化）。
+  Future<void> deleteSchedule(String id) =>
+      _scheduleCoordinator?.deleteSchedule(id) ?? Future.value();
 
-  Future<void> _showScheduleResult(
-    String deviceId,
-    CleaningScheduleState? result,
-    AppNotice success,
-  ) async {
-    if (_isDisposed || deviceId != _connection.scheduleDeviceId) return;
-    if (result != null &&
-        (result.status == 'ok' || result.status == 'conflict')) {
-      await _rememberSchedule(deviceId, result);
-    }
-    if (_isDisposed) return;
-    notifyNotice(switch (result?.status) {
-      'ok' => success,
-      'conflict' => AppNotice.scheduleConflict,
-      'invalid' => AppNotice.invalidSchedule,
-      _ => AppNotice.sendFailed,
-    });
-  }
+  /// ロボットと予定を突き合わせる。
+  Future<void> syncSchedules({bool announce = true}) =>
+      _scheduleCoordinator?.syncSchedules(announce: announce) ?? Future.value();
+
+  // ─────────────────────────────────────────
+  // ロボットの地図の受信（RobotMapReceiver へ委譲）
+  // ─────────────────────────────────────────
+
+  RobotMapReceiver get _mapReceiver => _robotMapReceiver ??= () {
+    final storage = _mapImageStorageFactory();
+    final receiver = RobotMapReceiver(
+      connection: _connection,
+      saveImage: storage.saveBytes,
+      deleteImage: storage.delete,
+      addMap: (config) async {
+        final added = await addMap(config);
+        if (!added) throw StateError('地図を登録できませんでした');
+      },
+      isConnected: () => _status == BleStatus.connected,
+      onLog: addLog,
+    );
+    if (_isDisposed) receiver.dispose();
+    return receiver;
+  }();
+
+  /// 地図管理ダイアログに渡す、ロボットの地図を受信するための窓口。
+  MapReceiveHost get mapReceiveHost => _cachedMapReceiveHost ??= () {
+    final receiver = _mapReceiver;
+    return MapReceiveHost(
+      listenable: Listenable.merge([receiver, this]),
+      canReceive: () => receiver.canReceive,
+      progress: () => receiver.busy ? receiver.progress : null,
+      onReceive: receiver.receive,
+    );
+  }();
 
   /// 送信ボタン活性条件。数値タブはフォーム値で判定する。
   bool canSendPolygon(List<MapPoint> polygon) =>
@@ -388,11 +375,15 @@ class BleHomeController extends ChangeNotifier {
   Future<void> _startAutoConnect() async {
     if (_autoConnectStarted || _isDisposed) return;
     _autoConnectStarted = true;
-    if (!await _requestPermissions() || _isDisposed) return;
-    _connection.startAutoConnect();
-    addLog(AppStrings.autoConnectGuide);
-    notifyNotice(AppNotice.autoConnectStarted);
-    unawaited(_connection.scanAndConnect());
+    try {
+      if (!await _requestPermissions() || _isDisposed) return;
+      _connection.startAutoConnect();
+      addLog(AppStrings.autoConnectGuide);
+      notifyNotice(AppNotice.autoConnectStarted);
+      unawaited(_connection.scanAndConnect());
+    } catch (e) {
+      addLog('❌ 自動接続の開始に失敗しました: $e');
+    }
   }
 
   Future<bool> _requestPermissions() async {
@@ -410,30 +401,42 @@ class BleHomeController extends ChangeNotifier {
 
   void _handleStatusChanged(BleStatus status) {
     if (_isDisposed) return;
-    // 送信中はBTアイコンを反応させない。送信表示は送信ボタンと
-    // 独立通知バー側に任せ、接続表示は維持する。
-    // BLE層内部の status は sending になるため自動再スキャン抑止は効く。
-    if (status == BleStatus.sending) {
-      _status = status;
-      _sendTracker.markSending();
-      notifyListeners();
-      return;
-    }
-    _sendTracker.isSending = false;
-    // 送信成功後の connected -> connected など、状態が変わっていない場合は
-    // 「接続済み」を再表示しない（送信のたびにアイコンが膨らむのを防ぐ）。
-    if (status == _status) {
-      notifyListeners();
-      return;
-    }
-    final previous = _status;
+    final up = status == BleStatus.connected || status == BleStatus.sending;
+    final becameUp = up && !_linkUp;
+    _linkUp = up;
     _status = status;
-    _statusBoard.show(AppStrings.bleStatusLabel(status));
-    if (status == BleStatus.connected &&
-        previous != BleStatus.sending &&
-        _connection.scheduleDeviceId != null) {
-      unawaited(refreshSchedule());
+
+    if (status == BleStatus.sending) {
+      // 送信中はBTアイコンを反応させない。送信表示は送信ボタンと
+      // 独立通知バー側に任せ、接続表示は維持する。
+      // 地図受信や予定同期など背景転送中のみ清掃送信ボタンの汚染を避ける。
+      final backgroundTransfer =
+          (_robotMapReceiver?.busy ?? false) ||
+          (_scheduleCoordinator?.isSyncing ?? false);
+      if (!backgroundTransfer) {
+        _sendTracker.markSending();
+      }
+      if (becameUp) {
+        _scheduleCoordinator?.onLinkEstablished();
+      }
+      notifyListeners();
+      return;
     }
+
+    if (!_sendingPolygon) {
+      _sendTracker.isSending = false;
+    }
+    if (becameUp) {
+      _scheduleCoordinator?.onLinkEstablished();
+    }
+    // 送信成功後の connected -> sending -> connected など、表示上の状態が
+    // 変わっていない場合は「接続済み」を再表示しない。
+    if (status == _lastAnnouncedStatus) {
+      notifyListeners();
+      return;
+    }
+    _lastAnnouncedStatus = status;
+    _statusBoard.show(AppStrings.bleStatusLabel(status));
   }
 
   void _addServiceLog(String message) {
@@ -443,15 +446,7 @@ class BleHomeController extends ChangeNotifier {
 
   void _addLog(String message, {bool trim = false}) {
     if (_isDisposed) return;
-    final now = DateTime.now();
-    final timestamp =
-        '[${now.hour.toString().padLeft(2, '0')}:'
-        '${now.minute.toString().padLeft(2, '0')}:'
-        '${now.second.toString().padLeft(2, '0')}]';
-    _logs.insert(0, '$timestamp $message');
-    if (trim && _logs.length > 100) {
-      _logs.removeLast();
-    }
+    _logBuffer.add(message, trim: trim);
     notifyListeners();
   }
 
@@ -460,6 +455,15 @@ class BleHomeController extends ChangeNotifier {
     _isDisposed = true;
     _connection.stopAutoConnect();
     unawaited(_connection.dispose());
+    _scheduleCoordinator?.removeListener(_guardedNotify);
+    if (_ownsScheduleCoordinator) {
+      _scheduleCoordinator?.dispose();
+    }
+    if (_ownsRobotMapReceiver) {
+      _robotMapReceiver?.dispose();
+    }
+    _catalog.removeListener(_guardedNotify);
+    _catalog.dispose();
     _statusBoard.dispose();
     _noticeBoard.dispose();
     super.dispose();

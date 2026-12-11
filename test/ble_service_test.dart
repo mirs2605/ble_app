@@ -28,11 +28,18 @@ class FakeBleAdapter implements BleAdapter {
     requested: false,
     requestFailed: false,
   );
+  Object? findRawError;
+  Object? negotiateMtuError;
+  Completer<void>? gatePowerCheck;
+  Completer<void>? gateMtu;
   bool payloadSizeFails = false;
   List<List<int>>? written;
   Completer<void>? gateWrite;
-  BleAdapterException? writeError;
+  Object? writeError;
   List<int> response = const [65, 67, 75];
+
+  /// 空でなければ、readResponse が先頭から順に返す（取得系のテスト用）。
+  final List<List<int>> responseQueue = [];
   BleAdapterException? readError;
 
   @override
@@ -48,6 +55,7 @@ class FakeBleAdapter implements BleAdapter {
 
   @override
   Future<void> ensurePoweredOn() async {
+    if (gatePowerCheck != null) await gatePowerCheck!.future;
     if (!poweredOn) {
       throw const BleAdapterException(BleAdapterFailure.bluetoothOff);
     }
@@ -59,6 +67,7 @@ class FakeBleAdapter implements BleAdapter {
     BleAdvertisementCallback? onAdvertisement,
   }) async {
     findCalls++;
+    if (findRawError != null) throw findRawError!;
     if (findError != null) throw findError!;
     return findResult;
   }
@@ -70,7 +79,11 @@ class FakeBleAdapter implements BleAdapter {
   }
 
   @override
-  Future<BleMtuInfo> negotiateMtu() async => mtu;
+  Future<BleMtuInfo> negotiateMtu() async {
+    if (gateMtu != null) await gateMtu!.future;
+    if (negotiateMtuError != null) throw negotiateMtuError!;
+    return mtu;
+  }
 
   @override
   Future<int> currentPayloadSize() async {
@@ -83,8 +96,8 @@ class FakeBleAdapter implements BleAdapter {
   @override
   Future<void> writeChunks(List<List<int>> chunks) async {
     writeCalls++;
-    if (writeError != null) throw writeError!;
     if (gateWrite != null) await gateWrite!.future;
+    if (writeError != null) throw writeError!;
     written = chunks;
   }
 
@@ -92,6 +105,7 @@ class FakeBleAdapter implements BleAdapter {
   Future<List<int>> readResponse({required Duration timeout}) async {
     readCalls++;
     if (readError != null) throw readError!;
+    if (responseQueue.isNotEmpty) return responseQueue.removeAt(0);
     return response;
   }
 
@@ -111,20 +125,19 @@ class FakeBleAdapter implements BleAdapter {
   void emitLinkLoss() => linkLossController.add(null);
 }
 
-BleService buildService(
+BleRobotLink buildService(
   FakeBleAdapter adapter,
   List<String> logs,
   List<BleStatus> statuses,
 ) {
-  return BleService(
+  return BleRobotLink(
     onLog: logs.add,
     onStatusChanged: statuses.add,
     adapter: adapter,
   );
 }
 
-Future<void> flushAsync() =>
-    Future<void>.delayed(const Duration(milliseconds: 10));
+Future<void> flushAsync() => Future<void>.delayed(const Duration(milliseconds: 10));
 
 void main() {
   test('Bluetooth OFFでエラーになる', () async {
@@ -178,11 +191,7 @@ void main() {
 
     await service.scanAndConnect();
 
-    expect(statuses, [
-      BleStatus.scanning,
-      BleStatus.connecting,
-      BleStatus.connected,
-    ]);
+    expect(statuses, [BleStatus.scanning, BleStatus.connecting, BleStatus.connected]);
     expect(logs.any((l) => l.contains('接続成功')), isTrue);
     expect(logs.any((l) => l.contains('MTU')), isTrue);
   });
@@ -298,6 +307,32 @@ void main() {
     expect(adapter.writeCalls, 0);
   });
 
+  test('応答拒否は送信失敗だが接続は保つ', () async {
+    final adapter = FakeBleAdapter()..response = const [78, 65, 67, 75];
+    final logs = <String>[];
+    final statuses = <BleStatus>[];
+    final service = buildService(adapter, logs, statuses);
+    addTearDown(service.dispose);
+
+    await service.scanAndConnect();
+    final sent = await service.sendCleaningZone(
+      const CleaningZoneMission(polygon: _quad),
+    );
+
+    expect(sent, isFalse);
+    expect(statuses.last, BleStatus.connected);
+    expect(service.status, BleStatus.connected);
+    expect(adapter.disconnectCalls, 0);
+    expect(logs.any((l) => l.contains('拒否されました')), isTrue);
+
+    // 拒否の後も同じ接続のまま送り直せる。
+    adapter.response = const [65, 67, 75];
+    expect(
+      await service.sendCleaningZone(const CleaningZoneMission(polygon: _quad)),
+      isTrue,
+    );
+  });
+
   test('書き込み失敗では応答を読まず再接続まで送信を拒否する', () async {
     final adapter = FakeBleAdapter()
       ..writeError = const BleAdapterException(BleAdapterFailure.writeFailed);
@@ -321,24 +356,7 @@ void main() {
     expect(adapter.readCalls, 1);
   });
 
-  test('応答拒否でエラーになる', () async {
-    final adapter = FakeBleAdapter()..response = const [78, 65, 67, 75];
-    final logs = <String>[];
-    final statuses = <BleStatus>[];
-    final service = buildService(adapter, logs, statuses);
-    addTearDown(service.dispose);
-
-    await service.scanAndConnect();
-    final sent = await service.sendCleaningZone(
-      const CleaningZoneMission(polygon: _quad),
-    );
-
-    expect(sent, isFalse);
-    expect(statuses.last, BleStatus.error);
-    expect(logs.any((l) => l.contains('拒否されました')), isTrue);
-  });
-
-  test('応答タイムアウトでエラーになる', () async {
+  test('応答タイムアウトでは回線を切ってエラーにする（再接続できるように）', () async {
     final adapter = FakeBleAdapter()
       ..readError = const BleAdapterException(
         BleAdapterFailure.responseTimeout,
@@ -354,6 +372,7 @@ void main() {
 
     expect(sent, isFalse);
     expect(statuses.last, BleStatus.error);
+    expect(adapter.disconnectCalls, 1);
   });
 
   test('送信サイズ取得不可でエラーになる', () async {
@@ -414,5 +433,147 @@ void main() {
 
     expect(sent, isFalse);
     expect(adapter.writeCalls, 0);
+  });
+
+  test('negotiateMtu失敗時にconnectingで固着せずerrorへ遷移し再接続できる', () async {
+    final adapter = FakeBleAdapter()
+      ..negotiateMtuError = const BleAdapterException(
+        BleAdapterFailure.connectFailed,
+        'not connected',
+      );
+    final statuses = <BleStatus>[];
+    final service = buildService(adapter, [], statuses);
+    addTearDown(service.dispose);
+
+    await service.scanAndConnect();
+
+    expect(service.status, BleStatus.error);
+    expect(adapter.disconnectCalls, 1);
+
+    adapter.negotiateMtuError = null;
+    await service.scanAndConnect();
+    expect(service.status, BleStatus.connected);
+  });
+
+  test('negotiateMtu中にlinkLossが起きてもゾンビconnectedにならない', () async {
+    final adapter = FakeBleAdapter()..gateMtu = Completer<void>();
+    final service = buildService(adapter, [], []);
+    addTearDown(() async {
+      if (!adapter.gateMtu!.isCompleted) adapter.gateMtu!.complete();
+      await service.dispose();
+    });
+
+    final connecting = service.scanAndConnect();
+    await flushAsync();
+    adapter.emitLinkLoss();
+    adapter.gateMtu!.complete();
+    await connecting;
+
+    expect(service.status, isNot(BleStatus.connected));
+  });
+
+  test('ensurePoweredOn待機中の二重scanAndConnectや接続済みからの再スキャンを抑止する', () async {
+    final adapter = FakeBleAdapter()..gatePowerCheck = Completer<void>();
+    final service = buildService(adapter, [], []);
+    addTearDown(() async {
+      if (!adapter.gatePowerCheck!.isCompleted) {
+        adapter.gatePowerCheck!.complete();
+      }
+      await service.dispose();
+    });
+
+    final first = service.scanAndConnect();
+    final second = service.scanAndConnect();
+    await flushAsync();
+    adapter.gatePowerCheck!.complete();
+    await Future.wait([first, second]);
+
+    expect(adapter.findCalls, 1);
+    expect(service.status, BleStatus.connected);
+
+    await service.scanAndConnect();
+    expect(adapter.findCalls, 1);
+    expect(service.status, BleStatus.connected);
+  });
+
+  test('findTargetが予期せぬ例外を投げてもscanningで固着しない', () async {
+    final adapter = FakeBleAdapter()..findRawError = StateError('stopScan boom');
+    final service = buildService(adapter, [], []);
+    addTearDown(service.dispose);
+
+    await service.scanAndConnect();
+
+    expect(service.status, BleStatus.error);
+  });
+
+  test('切断後に再接続した新リンクを旧要求のabandonLinkが切断しない', () async {
+    final adapter = FakeBleAdapter()..gateWrite = Completer<void>();
+    final service = buildService(adapter, [], []);
+    addTearDown(() async {
+      if (!adapter.gateWrite!.isCompleted) adapter.gateWrite!.complete();
+      await service.dispose();
+    });
+
+    await service.scanAndConnect();
+    expect(adapter.connectCalls, 1);
+
+    final staleSend = service.sendCleaningZone(
+      const CleaningZoneMission(polygon: _quad),
+    );
+    await flushAsync();
+
+    // 送信中にリンク喪失 → 自動再接続が走って新セッションが確立する。
+    adapter.emitLinkLoss();
+    await flushAsync();
+    expect(adapter.connectCalls, 2);
+    expect(service.status, BleStatus.connected);
+
+    // 旧セッションの write が後から失敗しても新セッションを切らない。
+    adapter.writeError = const BleAdapterException(
+      BleAdapterFailure.writeFailed,
+      'stale link',
+    );
+    adapter.gateWrite!.complete();
+    expect(await staleSend, isFalse);
+    expect(service.status, BleStatus.connected);
+    expect(adapter.disconnectCalls, 0);
+  });
+
+  test('応答タイムアウトのログにnullが出ない', () async {
+    final adapter = FakeBleAdapter()
+      ..readError = const BleAdapterException(
+        BleAdapterFailure.responseTimeout,
+      );
+    final logs = <String>[];
+    final service = buildService(adapter, logs, []);
+    addTearDown(service.dispose);
+
+    await service.scanAndConnect();
+    await service.sendCleaningZone(const CleaningZoneMission(polygon: _quad));
+
+    expect(logs.any((l) => l.contains('null')), isFalse);
+  });
+
+  test('ログコールバック例外で健全なBLEリンクを切断しない', () async {
+    final adapter = FakeBleAdapter();
+    var throwOnLog = false;
+    final service = BleRobotLink(
+      onLog: (_) {
+        if (throwOnLog) throw StateError('log failed');
+      },
+      onStatusChanged: (_) {},
+      adapter: adapter,
+    );
+    addTearDown(service.dispose);
+
+    await service.scanAndConnect();
+    throwOnLog = true;
+    final sent = await service.sendCleaningZone(
+      const CleaningZoneMission(polygon: _quad),
+    );
+
+    expect(sent, isTrue);
+    expect(service.status, BleStatus.connected);
+    expect(adapter.disconnectCalls, 0);
   });
 }
