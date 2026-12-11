@@ -20,11 +20,7 @@ Flutterアプリで地図上の初期姿勢と清掃範囲を指定し、BLEで�
 
 - @ref ble_app_6 "lib/models/cleaning_zone.dart"
 
-- @ref ble_app_7 "lib/models/initial_pose.dart"
-
 - @ref ble_app_8 "lib/models/map_config.dart"
-
-- @ref ble_app_9 "lib/models/map_edit_mode.dart"
 
 - @ref ble_app_10 "lib/models/map_geometry.dart"
 
@@ -39,8 +35,6 @@ Flutterアプリで地図上の初期姿勢と清掃範囲を指定し、BLEで�
 - @ref ble_app_15 "lib/services/ble_service.dart"
 
 - @ref ble_app_16 "lib/services/flutter_blue_plus_adapter.dart"
-
-- @ref ble_app_17 "lib/services/initial_pose_controller.dart"
 
 - @ref ble_app_18 "lib/services/map_config_repository.dart"
 
@@ -90,8 +84,6 @@ Flutterアプリで地図上の初期姿勢と清掃範囲を指定し、BLEで�
 
 - @ref ble_app_41 "test/ble_values_tab_test.dart"
 
-- @ref ble_app_42 "test/initial_pose_controller_test.dart"
-
 - @ref ble_app_43 "test/map_config_repository_test.dart"
 
 - @ref ble_app_44 "test/map_management_button_test.dart"
@@ -107,6 +99,12 @@ Flutterアプリで地図上の初期姿勢と清掃範囲を指定し、BLEで�
 - @ref ble_app_49 "test/status_notification_bar_test.dart"
 
 - @ref ble_app_50 "test/widget_test.dart"
+
+- @ref cleaning_schedule_source_0 "lib/models/cleaning_schedule.dart"
+
+- @ref cleaning_schedule_source_1 "lib/widgets/schedule_dialog.dart"
+
+- @ref cleaning_schedule_source_2 "test/cleaning_schedule_test.dart"
 
 */
 
@@ -159,25 +157,11 @@ Flutterを初期化し、地図選択とBLE操作の画面を組み立てる。
 @verbinclude lib/models/cleaning_zone.dart
 */
 
-/** @page ble_app_7 lib/models/initial_pose.dart
-
-地図上で指定した機体の初期位置と向きを保持する。
-
-@verbinclude lib/models/initial_pose.dart
-*/
-
 /** @page ble_app_8 lib/models/map_config.dart
 
 地図画像と座標変換に必要な設定を保持する。
 
 @verbinclude lib/models/map_config.dart
-*/
-
-/** @page ble_app_9 lib/models/map_edit_mode.dart
-
-地図で初期姿勢を編集するか清掃範囲を編集するかを表す。
-
-@verbinclude lib/models/map_edit_mode.dart
 */
 
 /** @page ble_app_10 lib/models/map_geometry.dart
@@ -227,13 +211,6 @@ BLE通信を使って初期姿勢や清掃指示を送信する。
 flutter_blue_plusを使ってBLEの探索・接続・通信を行う。
 
 @verbinclude lib/services/flutter_blue_plus_adapter.dart
-*/
-
-/** @page ble_app_17 lib/services/initial_pose_controller.dart
-
-地図上の操作から初期位置と向きを更新する。
-
-@verbinclude lib/services/initial_pose_controller.dart
 */
 
 /** @page ble_app_18 lib/services/map_config_repository.dart
@@ -404,13 +381,6 @@ BLEに関連する画面のタブを構成する。
 @verbinclude test/ble_values_tab_test.dart
 */
 
-/** @page ble_app_42 test/initial_pose_controller_test.dart
-
-入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
-
-@verbinclude test/initial_pose_controller_test.dart
-*/
-
 /** @page ble_app_43 test/map_config_repository_test.dart
 
 入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
@@ -465,4 +435,25 @@ BLEに関連する画面のタブを構成する。
 入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。
 
 @verbinclude test/widget_test.dart
+*/
+
+/** @page cleaning_schedule_source_0 lib/models/cleaning_schedule.dart
+
+週次予約と機体から取得した確定状態を保持する。
+
+@verbinclude lib/models/cleaning_schedule.dart
+*/
+
+/** @page cleaning_schedule_source_1 lib/widgets/schedule_dialog.dart
+
+機体の予約を日付順のタイムラインに表示し、時刻・曜日・範囲の変更を受け付ける。
+
+@verbinclude lib/widgets/schedule_dialog.dart
+*/
+
+/** @page cleaning_schedule_source_2 test/cleaning_schedule_test.dart
+
+分割応答・競合検出に使う更新番号・予約画面への通知を検証する。
+
+@verbinclude test/cleaning_schedule_test.dart
 */

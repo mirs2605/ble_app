@@ -25,16 +25,26 @@ abstract class BleConnection {
 
   Future<bool> sendCleaningZone(CleaningZoneMission zone);
 
-  Future<bool> sendCleaningSchedule(CleaningScheduleMission schedule);
+  /// 接続中の機体のキャッシュキー。未接続ではnull。
+  String? get scheduleDeviceId;
 
-  Future<bool> cancelCleaningSchedule();
+  /// 機体の予約を取得する。同期できない場合はnull。
+  Future<CleaningScheduleState?> getCleaningSchedule();
+
+  /// 表示時の更新番号と地図を条件に予約を保存する。
+  Future<CleaningScheduleState?> sendCleaningSchedule(
+    CleaningScheduleMission schedule, {
+    required CleaningScheduleState expected,
+  });
+
+  /// 表示時の更新番号と一致した場合に予約を削除する。
+  Future<CleaningScheduleState?> cancelCleaningSchedule(int revision);
 
   Future<void> dispose();
 }
 
 /// [BleConnection] の生成関数。コールバックをController側から渡すための型。
-typedef BleConnectionFactory =
-    BleConnection Function({
-      required void Function(String message) onLog,
-      required void Function(BleStatus status) onStatusChanged,
-    });
+typedef BleConnectionFactory = BleConnection Function({
+  required void Function(String message) onLog,
+  required void Function(BleStatus status) onStatusChanged,
+});

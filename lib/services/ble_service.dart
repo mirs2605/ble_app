@@ -2,6 +2,7 @@
 // このクラスは状態遷移・ログ・再試行方針に徹する。
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import '../models/cleaning_schedule.dart';
 import '../models/cleaning_zone.dart';
@@ -61,6 +62,7 @@ class BleService implements BleConnection {
   static const connectTimeout = Duration(seconds: 10);
   static const responseTimeout = Duration(seconds: 5);
   static const maxPayloadBytes = 4096;
+  static const _maxScheduleResponseBytes = 8192;
 
   final BleAdapter _adapter;
   StreamSubscription<void>? _linkLossSub;
@@ -196,6 +198,7 @@ class BleService implements BleConnection {
       _log('ℹ️ 現在のMTU: ${mtu.mtu} bytes');
     }
 
+    _scheduleDeviceId = found.remoteId;
     _isReady = true;
     _setStatus(BleStatus.connected);
     _watchLinkLoss();
@@ -209,6 +212,7 @@ class BleService implements BleConnection {
   void _handleLinkLoss() {
     if (_isDisposed) return;
     _isReady = false;
+    _scheduleDeviceId = null;
     _log('🔌 切断されました');
     _setStatus(BleStatus.disconnected);
     if (BleReconnectPolicy.shouldReconnect(
@@ -228,18 +232,100 @@ class BleService implements BleConnection {
     return _sendJson(zone.toJson(), label: '清掃範囲');
   }
 
+  String? _scheduleDeviceId;
+
   @override
-  Future<bool> sendCleaningSchedule(CleaningScheduleMission schedule) async {
-    if (!schedule.isValid) {
-      _log('❌ 定時清掃の設定が不正です。');
-      return false;
-    }
-    return _sendJson(schedule.toJson(), label: '定時清掃');
+  String? get scheduleDeviceId => _scheduleDeviceId;
+
+  @override
+  Future<CleaningScheduleState?> getCleaningSchedule() =>
+      _exchangeSchedule({'type': 'cleaning_schedule_get'});
+
+  @override
+  Future<CleaningScheduleState?> sendCleaningSchedule(
+    CleaningScheduleMission schedule, {
+    required CleaningScheduleState expected,
+  }) async {
+    if (!schedule.isValid || expected.mapRevision.isEmpty) return null;
+    return _exchangeSchedule({
+      ...schedule.toJson(),
+      'revision': expected.revision,
+      'map_revision': expected.mapRevision,
+      'timezone': expected.timezone,
+    });
   }
 
   @override
-  Future<bool> cancelCleaningSchedule() =>
-      _sendJson(const CleaningScheduleCancel().toJson(), label: '定時清掃の解除');
+  Future<CleaningScheduleState?> cancelCleaningSchedule(int revision) =>
+      _exchangeSchedule({
+        ...const CleaningScheduleCancel().toJson(),
+        'revision': revision,
+      });
+
+  /// 予約要求を送信し、最小MTUで読める応答ページを連結する。
+  Future<CleaningScheduleState?> _exchangeSchedule(
+    Map<String, dynamic> request,
+  ) async {
+    if (!_isReady || _isSending || !_adapter.hasReadableResponse) return null;
+    _isSending = true;
+    _setStatus(BleStatus.sending);
+    final device = _scheduleDeviceId;
+    final random = Random.secure();
+    final requestId = List.generate(
+      8,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    try {
+      final payloadSize = await _adapter.currentPayloadSize();
+      final bytes = utf8.encode(
+        '!\n${jsonEncode({...request, 'request_id': requestId})}\n',
+      );
+      if (bytes.length > maxPayloadBytes) return null;
+      await _adapter.writeChunks(BlePayloadChunker.split(bytes, payloadSize));
+      final stopwatch = Stopwatch()..start();
+      final result = <int>[];
+      while (_isReady &&
+          _scheduleDeviceId == device &&
+          stopwatch.elapsed < const Duration(seconds: 30) &&
+          result.length < _maxScheduleResponseBytes) {
+        final offset = result.length.toRadixString(16).padLeft(4, '0');
+        await _adapter.writeChunks(
+          BlePayloadChunker.split(
+            ascii.encode('@$requestId:$offset\n'),
+            payloadSize,
+          ),
+        );
+        final page = await _adapter.readResponse(timeout: responseTimeout);
+        if (page.length == 4 &&
+            ascii.decode(page, allowInvalid: true) == 'WAIT') {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          continue;
+        }
+        if (page.length < 4 ||
+            page.first != 0x50 ||
+            ((page[1] << 8) | page[2]) != result.length) {
+          return null;
+        }
+        result.addAll(page.skip(3));
+        if (result.length > _maxScheduleResponseBytes) return null;
+        if (result.last != 0x0a) continue;
+        final json = jsonDecode(utf8.decode(result)) as Map<String, dynamic>;
+        if (json['request_id'] != requestId || !json.containsKey('revision')) {
+          return null;
+        }
+        return CleaningScheduleState.fromJson(json);
+      }
+      return null;
+    } catch (error) {
+      _log('定時清掃の同期に失敗しました ($error)');
+      return null;
+    } finally {
+      _isSending = false;
+      if (_isReady && !_isDisposed && _scheduleDeviceId == device) {
+        _setStatus(BleStatus.connected);
+      }
+    }
+  }
 
   /// JSON化可能なオブジェクトを改行区切りでBLE送信する共通実装。
   ///
@@ -328,6 +414,7 @@ class BleService implements BleConnection {
     await _linkLossSub?.cancel();
     _linkLossSub = null;
     _isReady = false;
+    _scheduleDeviceId = null;
     _isSending = false;
     try {
       await _adapter.disconnect();

@@ -15,7 +15,6 @@ import 'floating_action_controls.dart';
 import 'map_selection_area.dart';
 import 'map_management_button.dart';
 import 'polygon_form.dart';
-import 'schedule_dialog.dart';
 
 class BleHomeTab extends StatelessWidget {
   final MapSelectionController mapSelection;
@@ -40,10 +39,7 @@ class BleHomeTab extends StatelessWidget {
   final Future<void> Function(MapConfig) onMapAdded;
   final Future<void> Function(MapConfig) onMapDeleted;
 
-  /// 定時清掃ダイアログの結果を受け取る。null なら定時清掃ボタンを出さない。
-  final ValueChanged<ScheduleDialogResult>? onScheduleResult;
-  final bool canReserveSchedule;
-  final bool canCancelSchedule;
+  final VoidCallback? onSchedule;
 
   const BleHomeTab({
     super.key,
@@ -67,9 +63,7 @@ class BleHomeTab extends StatelessWidget {
     required this.onMapSelected,
     required this.onMapAdded,
     required this.onMapDeleted,
-    this.onScheduleResult,
-    this.canReserveSchedule = false,
-    this.canCancelSchedule = false,
+    this.onSchedule,
   });
 
   @override
@@ -114,16 +108,7 @@ class BleHomeTab extends StatelessWidget {
           sendButtonState: sendButtonState,
           onClear: onClearSelection,
           onSend: onSend,
-          onSchedule: onScheduleResult == null
-              ? null
-              : () async {
-                  final result = await showScheduleDialog(
-                    context,
-                    canReserve: canReserveSchedule,
-                    canCancel: canCancelSchedule,
-                  );
-                  if (result != null) onScheduleResult!(result);
-                },
+          onSchedule: onSchedule,
         ),
       ],
     );

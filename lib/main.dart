@@ -96,17 +96,32 @@ class _BleHomePageState extends State<BleHomePage> {
                 onMapSelected: _controller.switchMap,
                 onMapAdded: _controller.addMap,
                 onMapDeleted: _controller.deleteMap,
-                onScheduleResult: (result) => switch (result) {
-                  ScheduleReserve(:final time, :final weekdays) =>
-                    _controller.sendSchedule(
-                      hour: time.hour,
-                      minute: time.minute,
-                      weekdays: weekdays,
-                    ),
-                  ScheduleCancel() => _controller.cancelSchedule(),
+                onSchedule: () async {
+                  final result = await showScheduleTimeline(
+                    context,
+                    load: _controller.refreshSchedule,
+                    mapName: _controller.activeMapConfig.name,
+                    canReplaceZone: _controller.hasValidScheduleSelection,
+                  );
+                  if (!context.mounted || result == null) return;
+                  switch (result) {
+                    case ScheduleReserve(
+                      :final time,
+                      :final weekdays,
+                      :final expected,
+                      :final replaceZone,
+                    ):
+                      await _controller.sendSchedule(
+                        hour: time.hour,
+                        minute: time.minute,
+                        weekdays: weekdays,
+                        expected: expected,
+                        replaceZone: replaceZone,
+                      );
+                    case ScheduleCancel(:final expected):
+                      await _controller.cancelSchedule(expected);
+                  }
                 },
-                canReserveSchedule: _controller.canReserveSchedule,
-                canCancelSchedule: _controller.canCancelSchedule,
               ),
               BleLogsTab(
                 logs: _controller.logs,

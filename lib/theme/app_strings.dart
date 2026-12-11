@@ -14,6 +14,7 @@ abstract final class AppStrings {
   static const sendFailed = '送信に失敗しました';
   static const invalidSchedule = '定時清掃の設定が不正です';
   static const scheduleDone = '定時清掃を予約しました';
+  static const scheduleConflict = '機体側で予約が更新されました。最新の予約を確認してください';
   static const scheduleCanceled = '定時清掃を解除しました';
   static const autoConnectStarted = 'BLE 自動接続を開始';
   static const permissionMissing = 'パーミッション不足';
@@ -30,8 +31,20 @@ abstract final class AppStrings {
   static const sent = '送信完了';
   static const sendTooltip = '送信';
   static const clearTooltip = '範囲を削除';
-  static const scheduleTooltip = '定時清掃を設定';
+  static const scheduleTooltip = '清掃予約を表示';
   static const scheduleTitle = '定時清掃';
+  static const schedulePageTitle = '清掃予約';
+  static const scheduleUpcoming = '今後の予定';
+  static const scheduleCachedUpcoming = '最終同期時点の予定';
+  static const scheduleLoadFailed = '機体の予約を取得できません。接続と予約機能の設定を確認してください';
+  static const scheduleEmpty = '登録済みの予約はありません';
+  static const scheduleNoUpcoming = '次回の予定を取得できません';
+  static const scheduleNext = '次回';
+  static const scheduleCreate = '予約を作成';
+  static const scheduleEdit = '予約を編集';
+  static String scheduleLastSync(String date, String time) =>
+      '最終同期 $date $time';
+  static String scheduleLastResult(String result) => '前回の受付結果 $result';
   static const scheduleHelp = 'ロボットが決まった時刻に、囲んだ範囲の清掃を始めます。予定はロボットに保存されます。';
   static const scheduleTimeLabel = '開始時刻';
   static const scheduleWeekdaysLabel = '曜日';
@@ -91,6 +104,7 @@ extension AppNoticePresentation on AppNotice {
     AppNotice.invalidSchedule => AppStrings.invalidSchedule,
     AppNotice.scheduleDone => AppStrings.scheduleDone,
     AppNotice.scheduleCanceled => AppStrings.scheduleCanceled,
+    AppNotice.scheduleConflict => AppStrings.scheduleConflict,
     AppNotice.autoConnectStarted => AppStrings.autoConnectStarted,
     AppNotice.permissionMissing => AppStrings.permissionMissing,
     AppNotice.settingsOpenFailed => AppStrings.settingsOpenFailed,
@@ -100,7 +114,8 @@ extension AppNoticePresentation on AppNotice {
   IconData get icon => switch (this) {
     AppNotice.specifyRange ||
     AppNotice.invalidRange ||
-    AppNotice.invalidSchedule => Icons.warning_amber_rounded,
+    AppNotice.invalidSchedule ||
+    AppNotice.scheduleConflict => Icons.warning_amber_rounded,
     AppNotice.sendDone ||
     AppNotice.scheduleDone ||
     AppNotice.scheduleCanceled => Icons.check_circle,

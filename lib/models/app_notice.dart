@@ -11,6 +11,7 @@ enum AppNotice {
   invalidSchedule,
   scheduleDone,
   scheduleCanceled,
+  scheduleConflict,
   autoConnectStarted,
   permissionMissing,
   settingsOpenFailed,

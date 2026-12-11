@@ -230,16 +230,83 @@ class BleHomeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 選択中の範囲を、毎週 [weekdays] の [hour]:[minute] に清掃する予定として
-  /// ロボットへ預ける。時刻の判定と開始はロボット側が行う。
+  /// 選択範囲を予約に使用できるかを返す。
+  bool get hasValidScheduleSelection =>
+      CleaningZoneMission(polygon: mapSelection.points).isValid;
+
+  ScheduleView? _scheduleView;
+  Future<ScheduleView?>? _scheduleRefresh;
+
+  /// 接続中は機体の確定状態を取得し、切断中は最後に取得した状態を返す。
+  Future<ScheduleView?> refreshSchedule() async {
+    if (_scheduleRefresh case final pending?) return pending;
+    final pending = _loadSchedule();
+    _scheduleRefresh = pending;
+    try {
+      return await pending;
+    } finally {
+      _scheduleRefresh = null;
+    }
+  }
+
+  Future<ScheduleView?> _loadSchedule() async {
+    final deviceId = _connection.scheduleDeviceId;
+    if (deviceId != null && _status == BleStatus.connected) {
+      final result = await _connection.getCleaningSchedule();
+      if (_isDisposed || deviceId != _connection.scheduleDeviceId) return null;
+      if (result != null && result.status == 'ok') {
+        return _rememberSchedule(deviceId, result);
+      }
+    }
+    try {
+      final cached = await _mapRepo.loadScheduleCache(deviceId);
+      if (_isDisposed || _connection.scheduleDeviceId != deviceId) return null;
+      return cached ??
+          (deviceId == null || _scheduleView?.deviceId == deviceId
+              ? _scheduleView?.cached
+              : null);
+    } catch (error) {
+      addLog('予約キャッシュを読み込めませんでした ($error)');
+      return null;
+    }
+  }
+
+  Future<ScheduleView> _rememberSchedule(
+    String deviceId,
+    CleaningScheduleState state,
+  ) async {
+    final view = ScheduleView(
+      deviceId: deviceId,
+      syncedAt: DateTime.now(),
+      state: state,
+      isLive: true,
+    );
+    _scheduleView = view;
+    try {
+      await _mapRepo.saveScheduleCache(view);
+    } catch (error) {
+      addLog('予約キャッシュを保存できませんでした ($error)');
+    }
+    return view;
+  }
+
+  /// 表示中の更新番号を条件に、時刻・曜日・範囲の変更を保存する。
   Future<void> sendSchedule({
     required int hour,
     required int minute,
     required Set<int> weekdays,
+    required ScheduleView expected,
+    required bool replaceZone,
   }) async {
-    final points = List<MapPoint>.from(mapSelection.points);
-    if (points.isEmpty) {
-      addLog('❌ ${AppStrings.specifyRange}');
+    if (!_canEditSchedule(expected)) {
+      notifyNotice(AppNotice.sendFailed);
+      return;
+    }
+    final stored = expected.state.schedule;
+    final zone = replaceZone || stored == null
+        ? CleaningZoneMission(polygon: List<MapPoint>.of(mapSelection.points))
+        : stored.zone;
+    if (zone.polygon.isEmpty) {
       notifyNotice(AppNotice.specifyRange);
       return;
     }
@@ -247,33 +314,64 @@ class BleHomeController extends ChangeNotifier {
       hour: hour,
       minute: minute,
       weekdays: weekdays,
-      zone: CleaningZoneMission(polygon: points),
+      zone: zone,
     );
-    if (!schedule.isValid) {
-      addLog('❌ ${AppStrings.invalidSchedule}');
+    if (!schedule.isValid ||
+        (!replaceZone &&
+            expected.state.reservedMapRevision != expected.state.mapRevision)) {
       notifyNotice(AppNotice.invalidSchedule);
       return;
     }
-    final sent = await _connection.sendCleaningSchedule(schedule);
-    if (_isDisposed) return;
-    notifyNotice(sent ? AppNotice.scheduleDone : AppNotice.sendFailed);
+    final result = await _connection.sendCleaningSchedule(
+      schedule,
+      expected: expected.state,
+    );
+    await _showScheduleResult(
+      expected.deviceId,
+      result,
+      AppNotice.scheduleDone,
+    );
   }
 
-  /// ロボットに預けた定時清掃の予定を解除する。
-  Future<void> cancelSchedule() async {
-    final sent = await _connection.cancelCleaningSchedule();
-    if (_isDisposed) return;
-    notifyNotice(sent ? AppNotice.scheduleCanceled : AppNotice.sendFailed);
+  /// 表示中の予約を更新番号付きで削除する。
+  Future<void> cancelSchedule(ScheduleView expected) async {
+    if (!_canEditSchedule(expected)) {
+      notifyNotice(AppNotice.sendFailed);
+      return;
+    }
+    final result = await _connection.cancelCleaningSchedule(
+      expected.state.revision,
+    );
+    await _showScheduleResult(
+      expected.deviceId,
+      result,
+      AppNotice.scheduleCanceled,
+    );
   }
 
-  /// 予約が可能か（接続済みで、有効な範囲が選択されている）。
-  /// 清掃範囲の送信済み状態には左右されない。
-  bool get canReserveSchedule =>
+  bool _canEditSchedule(ScheduleView expected) =>
+      expected.isLive &&
       _status == BleStatus.connected &&
-      CleaningZoneMission(polygon: mapSelection.points).isValid;
+      _connection.scheduleDeviceId == expected.deviceId;
 
-  /// 予定の解除が可能か（接続済み）。
-  bool get canCancelSchedule => _status == BleStatus.connected;
+  Future<void> _showScheduleResult(
+    String deviceId,
+    CleaningScheduleState? result,
+    AppNotice success,
+  ) async {
+    if (_isDisposed || deviceId != _connection.scheduleDeviceId) return;
+    if (result != null &&
+        (result.status == 'ok' || result.status == 'conflict')) {
+      await _rememberSchedule(deviceId, result);
+    }
+    if (_isDisposed) return;
+    notifyNotice(switch (result?.status) {
+      'ok' => success,
+      'conflict' => AppNotice.scheduleConflict,
+      'invalid' => AppNotice.invalidSchedule,
+      _ => AppNotice.sendFailed,
+    });
+  }
 
   /// 送信ボタン活性条件。数値タブはフォーム値で判定する。
   bool canSendPolygon(List<MapPoint> polygon) =>
@@ -328,8 +426,14 @@ class BleHomeController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final previous = _status;
     _status = status;
     _statusBoard.show(AppStrings.bleStatusLabel(status));
+    if (status == BleStatus.connected &&
+        previous != BleStatus.sending &&
+        _connection.scheduleDeviceId != null) {
+      unawaited(refreshSchedule());
+    }
   }
 
   void _addServiceLog(String message) {
