@@ -205,7 +205,7 @@ void main() {
     expect(controller.activeNotice, AppNotice.invalidRange);
   });
 
-  test('送信成功で完了状態になり通知バーは出ない', () async {
+  test('送信成功で完了状態になり完了通知を表示する', () async {
     final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
     final controller = buildController(connection: conn);
     addTearDown(controller.dispose);

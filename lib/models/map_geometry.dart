@@ -28,8 +28,7 @@ class MapGeometry {
     return width / aspect;
   }
 
-  /// Returns the largest map rectangle that fits without changing the image
-  /// aspect ratio.
+  /// 画像の縦横比を保ったまま、指定領域に収まる最大の地図サイズを返す。
   static Size fitWithin(Size available, [MapConfig? config]) {
     if (!available.width.isFinite ||
         !available.height.isFinite ||

@@ -333,6 +333,29 @@ void main() {
     );
   });
 
+  test('書き込み失敗では応答を読まず再接続まで送信を拒否する', () async {
+    final adapter = FakeBleAdapter()
+      ..writeError = const BleAdapterException(BleAdapterFailure.writeFailed);
+    final statuses = <BleStatus>[];
+    final service = buildService(adapter, [], statuses);
+    addTearDown(service.dispose);
+    const mission = CleaningZoneMission(polygon: _quad);
+
+    await service.scanAndConnect();
+    expect(await service.sendCleaningZone(mission), isFalse);
+    expect(statuses.last, BleStatus.error);
+    expect(adapter.readCalls, 0);
+
+    adapter.writeError = null;
+    expect(await service.sendCleaningZone(mission), isFalse);
+    expect(adapter.writeCalls, 1);
+
+    await service.scanAndConnect();
+    expect(await service.sendCleaningZone(mission), isTrue);
+    expect(adapter.writeCalls, 2);
+    expect(adapter.readCalls, 1);
+  });
+
   test('応答タイムアウトでは回線を切ってエラーにする（再接続できるように）', () async {
     final adapter = FakeBleAdapter()
       ..readError = const BleAdapterException(

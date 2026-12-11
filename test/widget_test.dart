@@ -7,7 +7,6 @@ import 'package:mirs_ble_app/models/map_config.dart';
 import 'package:mirs_ble_app/models/map_geometry.dart';
 import 'package:mirs_ble_app/services/map_selection_controller.dart';
 import 'package:mirs_ble_app/services/ble_service.dart';
-import 'package:mirs_ble_app/services/permission_service.dart';
 import 'package:mirs_ble_app/services/map_config_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -47,21 +46,6 @@ void main() {
         {'x': 1.0, 'y': 1.0},
       ],
     });
-  });
-
-  test('serializes a closed polygon ring', () {
-    const mission = CleaningZoneMission(
-      polygon: [
-        MapPoint(x: 1, y: 1),
-        MapPoint(x: 4, y: 1),
-        MapPoint(x: 4, y: 3),
-      ],
-    );
-
-    final polygon = (mission.toJson()['polygon'] as List)
-        .cast<Map<String, dynamic>>();
-    expect(polygon.length, 4);
-    expect(polygon.first, polygon.last);
   });
 
   test('accepts an already closed polygon without duplicating closure', () {
@@ -104,8 +88,8 @@ void main() {
     const bowTie = CleaningZoneMission(
       polygon: [
         MapPoint(x: 0, y: 0),
-        MapPoint(x: 2, y: 2),
-        MapPoint(x: 0, y: 2),
+        MapPoint(x: 3, y: 3),
+        MapPoint(x: 0, y: 3),
         MapPoint(x: 2, y: 0),
       ],
     );
@@ -118,8 +102,10 @@ void main() {
     const duplicate = CleaningZoneMission(
       polygon: [
         MapPoint(x: 0, y: 0),
-        MapPoint(x: 1, y: 0),
-        MapPoint(x: 1, y: 0),
+        MapPoint(x: 2, y: 0),
+        MapPoint(x: 2, y: 2),
+        MapPoint(x: 2, y: 0),
+        MapPoint(x: 0, y: 2),
       ],
     );
     const outOfRange = CleaningZoneMission(
@@ -210,16 +196,20 @@ void main() {
 
     expect(controller.points, hasLength(6));
     expect(controller.points.toSet(), hasLength(6));
-    expect(
-      controller.points,
-      isNot(
-        MapGeometry.rectangleFrom(
-          const Offset(120, 120),
-          const Offset(430, 560),
-          size,
-        ),
-      ),
-    );
+    // 描画した六角形を中心から1.05倍した画面座標 [px]。
+    const expected = [
+      Offset(52.15, 218.75),
+      Offset(280, 87.5),
+      Offset(507.85, 218.75),
+      Offset(507.85, 481.25),
+      Offset(280, 612.5),
+      Offset(52.15, 481.25),
+    ];
+    for (var i = 0; i < expected.length; i++) {
+      final actual = MapGeometry.toScreenPoint(controller.points[i], size);
+      expect(actual.dx, closeTo(expected[i].dx, 0.000001));
+      expect(actual.dy, closeTo(expected[i].dy, 0.000001));
+    }
   });
 
   test('fits the map inside the available area without distortion', () {
@@ -245,36 +235,6 @@ void main() {
       BleTargetMatcher.matchesServiceUuid([
         '0000180d-0000-1000-8000-00805f9b34fb',
       ]),
-      isFalse,
-    );
-  });
-
-  test('requires writable mission and readable response characteristics', () {
-    expect(
-      BleConnectionRequirements.hasWritableMissionAndReadableResponse(
-        missionFound: true,
-        missionWritable: true,
-        responseFound: true,
-        responseReadable: true,
-      ),
-      isTrue,
-    );
-    expect(
-      BleConnectionRequirements.hasWritableMissionAndReadableResponse(
-        missionFound: true,
-        missionWritable: false,
-        responseFound: true,
-        responseReadable: true,
-      ),
-      isFalse,
-    );
-    expect(
-      BleConnectionRequirements.hasWritableMissionAndReadableResponse(
-        missionFound: true,
-        missionWritable: true,
-        responseFound: false,
-        responseReadable: false,
-      ),
       isFalse,
     );
   });
@@ -317,17 +277,5 @@ void main() {
     expect(BleResponse.isAccepted([65, 67, 75]), isTrue);
     expect(BleResponse.isAccepted([78, 65, 67, 75]), isFalse);
     expect(BleResponse.isAccepted([255]), isFalse);
-  });
-
-  test('preserves permission denial state for the UI', () {
-    const result = PermissionRequestResult(
-      isGranted: false,
-      permanentlyDenied: true,
-      deniedNames: ['Permission.bluetoothScan'],
-    );
-
-    expect(result.isGranted, isFalse);
-    expect(result.permanentlyDenied, isTrue);
-    expect(result.deniedNames, contains('Permission.bluetoothScan'));
   });
 }

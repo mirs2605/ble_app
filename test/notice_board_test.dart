@@ -89,7 +89,7 @@ void main() {
     expect(changes, 2);
   });
 
-  test('dispose後はタイマー発火が無視される', () {
+  test('disposeで通知消去タイマーを取り消す', () {
     _FakeTimer? timer;
     final board = NoticeBoard<String>(
       scheduler: (duration, callback) =>
@@ -98,6 +98,7 @@ void main() {
 
     board.show('hello');
     board.dispose();
+    expect(timer!.cancelled, isTrue);
     timer!.fire();
     expect(board.value, 'hello');
   });
