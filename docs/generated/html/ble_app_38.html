@@ -1,0 +1,316 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/widgets/status_notification_bar.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_38.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/widgets/status_notification_bar.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>処理の状態と通知を画面に表示する。</p>
+<pre class="fragment">import 'package:flutter/material.dart';
+
+import '../models/app_notice.dart';
+import '../theme/app_strings.dart';
+import '../theme/pill_style.dart';
+import 'frosted_glass.dart';
+
+/// Bluetoothステータスアイコンとは無関係な独立した通知バー。
+///
+/// Bluetoothステータスアイコンの右側に配置されることを想定し、
+/// メッセージがあるときだけ上からスライドインして表示し、
+/// メッセージが消えるときは上へスライドアウトして非表示になる。
+/// 横方向の伸縮は行わない（幅アニメなしの純粋な縦スライド＋フェード）。
+///
+/// 見た目は常にニュートラルなグレー。深刻度による色分けは行わない。
+/// [style] を渡せば差し替え可能。
+class StatusNotificationBar extends StatefulWidget {
+  /// 表示するメッセージ。null のときは非表示（スライドアウト）になる。
+  final String? message;
+
+  /// メッセージの左に表示するアイコン。null のときはアイコンなし。
+  final IconData? icon;
+
+  /// 注入される見た目。null のときはニュートラルグレーを使う。
+  final PillStyle? style;
+
+  /// アニメーション時間。
+  final Duration slideDuration;
+
+  const StatusNotificationBar({
+    super.key,
+    required this.message,
+    this.icon,
+    this.style,
+    this.slideDuration = const Duration(milliseconds: 350),
+  });
+
+  /// [AppNotice] から文言・アイコンを解決するファクトリ。色は常にグレー。
+  factory StatusNotificationBar.notice(
+    AppNotice? notice, {
+    Key? key,
+    PillStyle? style,
+    Duration slideDuration = const Duration(milliseconds: 350),
+  }) {
+    return StatusNotificationBar(
+      key: key,
+      message: notice?.message,
+      icon: notice?.icon,
+      style: style,
+      slideDuration: slideDuration,
+    );
+  }
+
+  @override
+  State&lt;StatusNotificationBar&gt; createState() =&gt; _StatusNotificationBarState();
+}
+
+class _StatusNotificationBarState extends State&lt;StatusNotificationBar&gt; {
+  // 非表示アニメ中に空のバーが出ないよう、最後のメッセージを保持する。
+  String? _displayedMessage;
+  IconData? _displayedIcon;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayedMessage = widget.message;
+    _displayedIcon = widget.icon;
+  }
+
+  @override
+  void didUpdateWidget(covariant StatusNotificationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.message != null) {
+      _displayedMessage = widget.message;
+      _displayedIcon = widget.icon;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.message != null;
+
+    return TweenAnimationBuilder&lt;double&gt;(
+      tween: Tween&lt;double&gt;(begin: 0, end: visible ? 1 : 0),
+      duration: widget.slideDuration,
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        final clamped = t.clamp(0.0, 1.0);
+        // 非表示完了時はレイアウトから除外してBTアイコンを端に寄せる。
+        if (clamped &lt;= 0.01 &amp;&amp; !visible) {
+          return const SizedBox.shrink();
+        }
+        // 上からのスライド量。バー高さ＋余白分だけ上にずらす。
+        // 横方向には一切動かさない。
+        // 等倍のまま移動させるため幅アニメ・クリップは使わない。
+        // （幅をアニメさせると表示時に縮んで見え、
+        // クリップするとシャッター状の消え方になるため）
+        const slideDistance = 56.0;
+        return Opacity(
+          opacity: clamped,
+          child: Transform.translate(
+            offset: Offset(0, -slideDistance * (1 - clamped)),
+            child: child,
+          ),
+        );
+      },
+      child: _BarContent(
+        message: _displayedMessage,
+        icon: _displayedIcon,
+        style: widget.style ?? PillStyles.notification(),
+      ),
+    );
+  }
+}
+
+class _BarContent extends StatelessWidget {
+  final String? message;
+  final IconData? icon;
+  final PillStyle style;
+
+  const _BarContent({
+    required this.message,
+    required this.icon,
+    required this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FrostedGlass(
+      gradient: style.gradient,
+      borderRadius: style.borderRadius,
+      border: Border.fromBorderSide(
+        BorderSide(color: style.borderColor, width: 1),
+      ),
+      child: Container(
+        height: 44,
+        // 幅は中身に合わせる。上限は親のFlexible（画面幅の残り）が担い、
+        // そこを超えた場合のみ末尾省略する。
+        padding: const EdgeInsets.only(
+          left: 14,
+          right: 14,
+          top: 0,
+          bottom: 0,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, color: style.foreground, size: 18),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                transitionBuilder: (child, animation) {
+                  final offset =
+                      Tween&lt;Offset&gt;(
+                        begin: const Offset(0, -0.6),
+                        end: Offset.zero,
+                      ).animate(
+                        CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        ),
+                      );
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(position: offset, child: child),
+                  );
+                },
+                child: Text(
+                  message ?? '',
+                  key: ValueKey(message ?? 'empty'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: style.foreground,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

@@ -1,0 +1,230 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/services/ble_adapter.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_12.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/services/ble_adapter.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>BLE通信ライブラリとアプリの間の共通インターフェースを定義する。</p>
+<pre class="fragment">/// [BleAdapter] の失敗種別。Serviceはこれで状態遷移とログを決める。
+enum BleAdapterFailure {
+  bluetoothOff,
+  scanFailed,
+  connectFailed,
+  requirementsUnmet,
+  mtuUnavailable,
+  writeFailed,
+  responseTimeout,
+  readFailed,
+}
+
+class BleAdapterException implements Exception {
+  final BleAdapterFailure failure;
+  final String? detail;
+
+  const BleAdapterException(this.failure, [this.detail]);
+
+  @override
+  String toString() =&gt; 'BleAdapterException($failure${detail == null ? '' : ', $detail'})';
+}
+
+/// スキャンで見つかったターゲット。プリミティブ型のみで表現し、
+/// Fake実装がflutter_blue_plusなしで済むようにする。
+class BleFoundDevice {
+  final String remoteId;
+  final String name;
+
+  const BleFoundDevice({required this.remoteId, required this.name});
+}
+
+/// MTUネゴシエーション結果。ログ出し分けに必要な情報も含める。
+class BleMtuInfo {
+  final int mtu;
+  final int payloadSize;
+  final bool requested;
+  final bool requestFailed;
+
+  const BleMtuInfo({
+    required this.mtu,
+    required this.payloadSize,
+    required this.requested,
+    required this.requestFailed,
+  });
+}
+
+typedef BleAdvertisementCallback =
+    void Function(String name, String remoteId);
+
+/// BLE送受信の抽象。flutter_blue_plusのstatic APIとデバイス操作を
+/// この裏に隠し、ServiceをFakeで単体テスト可能にする。
+/// 実装はデバイス固有オブジェクトを内部に保持し、公開面は
+/// プリミティブ型とDTOに限定する。
+abstract class BleAdapter {
+  /// OSのBluetoothがONであることを確認。OFFなら
+  /// [BleAdapterFailure.bluetoothOff] を投げる。
+  Future&lt;void&gt; ensurePoweredOn();
+
+  /// ターゲットをスキャンする。タイムアウト時はnullを返す。
+  /// 見つけた広告は [onAdvertisement] で逐次通知する。
+  /// スキャン自体の失敗は [BleAdapterFailure.scanFailed] を投げる。
+  Future&lt;BleFoundDevice?&gt; findTarget({
+    required Duration timeout,
+    BleAdvertisementCallback? onAdvertisement,
+  });
+
+  /// 接続＋サービス探索。mission Characteristicが書き込み不可なら
+  /// [BleAdapterFailure.requirementsUnmet] を投げる。
+  Future&lt;void&gt; connect(String remoteId, {required Duration timeout});
+
+  /// 接続先がresponse Characteristicを読み取り可能か。falseのサーバーは
+  /// 書き込み専用で、ACKを返さない。
+  bool get hasReadableResponse;
+
+  /// MTUネゴシエーション。未接続で呼ぶと
+  /// [BleAdapterFailure.connectFailed] を投げる。
+  Future&lt;BleMtuInfo&gt; negotiateMtu();
+
+  /// 現在の1回あたり送信可能サイズ。取得不能なら
+  /// [BleAdapterFailure.mtuUnavailable] を投げる。
+  Future&lt;int&gt; currentPayloadSize();
+
+  /// チャンク列を順に書き込む。失敗は
+  /// [BleAdapterFailure.writeFailed] を投げる。
+  Future&lt;void&gt; writeChunks(List&lt;List&lt;int&gt;&gt; chunks);
+
+  /// 応答を読み取る。タイムアウトは
+  /// [BleAdapterFailure.responseTimeout]、その他は
+  /// [BleAdapterFailure.readFailed] を投げる。
+  Future&lt;List&lt;int&gt;&gt; readResponse({required Duration timeout});
+
+  /// リンク断の通知。Serviceは購読して再スキャン方針を適用する。
+  Stream&lt;void&gt; get linkLoss;
+
+  Future&lt;void&gt; disconnect();
+
+  Future&lt;void&gt; dispose();
+}
+
+/// 書き込み専用のBLEサーバーに対し、必要に応じて応答を扱うための機能。
+abstract interface class BleResponseCapability {
+  bool get hasReadableResponse;
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

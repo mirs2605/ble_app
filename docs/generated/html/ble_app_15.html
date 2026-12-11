@@ -1,0 +1,564 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/services/ble_service.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_15.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/services/ble_service.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>BLE通信を使って初期姿勢や清掃指示を送信する。</p>
+<pre class="fragment">// BLE通信のオーケストレーション。送受信の実体は [BleAdapter] に委ね、
+// このクラスは状態遷移・ログ・再試行方針に徹する。
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import '../models/cleaning_schedule.dart';
+import '../models/cleaning_zone.dart';
+import 'ble_adapter.dart';
+import 'ble_connection.dart';
+import 'flutter_blue_plus_adapter.dart';
+
+/// BLE接続の状態は [BleConnection] 側に定義（循環import回避）。
+/// 既存の `ble_service.dart` からの参照互換のため再exportする。
+export 'ble_connection.dart' show BleStatus;
+export 'ble_protocol.dart'
+    show BleUuids, BleTargetMatcher, BleConnectionRequirements;
+
+class BlePayloadChunker {
+  const BlePayloadChunker._();
+
+  static List&lt;List&lt;int&gt;&gt; split(List&lt;int&gt; payload, int chunkSize) {
+    if (chunkSize &lt;= 0) {
+      throw ArgumentError.value(chunkSize, 'chunkSize');
+    }
+    return [
+      for (var offset = 0; offset &lt; payload.length; offset += chunkSize)
+        payload.sublist(offset, (offset + chunkSize).clamp(0, payload.length)),
+    ];
+  }
+}
+
+class BleReconnectPolicy {
+  const BleReconnectPolicy._();
+
+  static bool shouldReconnect({
+    required BleStatus status,
+    required bool disposed,
+  }) {
+    return !disposed &amp;&amp;
+        status != BleStatus.connected &amp;&amp;
+        status != BleStatus.connecting &amp;&amp;
+        status != BleStatus.sending;
+  }
+}
+
+class BleResponse {
+  const BleResponse._();
+
+  static bool isAccepted(List&lt;int&gt; bytes) {
+    try {
+      return utf8.decode(bytes, allowMalformed: false) == 'ACK';
+    } on FormatException {
+      return false;
+    }
+  }
+}
+
+/// BLE通信を管理するサービス
+class BleService implements BleConnection {
+  static const scanTimeout = Duration(seconds: 8);
+  static const connectTimeout = Duration(seconds: 10);
+  static const responseTimeout = Duration(seconds: 5);
+  static const maxPayloadBytes = 4096;
+  static const _maxScheduleResponseBytes = 8192;
+
+  final BleAdapter _adapter;
+  StreamSubscription&lt;void&gt;? _linkLossSub;
+  Timer? _autoScanTimer;
+  bool _isDisposed = false;
+  bool _isSending = false;
+  bool _isReady = false;
+
+  /// 現在の接続状態
+  @override
+  BleStatus status = BleStatus.idle;
+
+  /// ログ出力コールバック
+  final void Function(String message) onLog;
+
+  /// 状態変化コールバック
+  final void Function(BleStatus status) onStatusChanged;
+
+  BleService({
+    required this.onLog,
+    required this.onStatusChanged,
+    BleAdapter? adapter,
+  }) : _adapter = adapter ?? FlutterBluePlusAdapter();
+
+  @override
+  void startAutoConnect() {
+    if (_isDisposed || _autoScanTimer != null) {
+      return;
+    }
+
+    _autoScanTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
+      if (_isDisposed ||
+          status == BleStatus.connected ||
+          status == BleStatus.connecting ||
+          status == BleStatus.sending) {
+        return;
+      }
+      await scanAndConnect();
+    });
+  }
+
+  @override
+  void stopAutoConnect() {
+    _autoScanTimer?.cancel();
+    _autoScanTimer = null;
+  }
+
+  void _setStatus(BleStatus s) {
+    if (_isDisposed) return;
+    status = s;
+    onStatusChanged(s);
+  }
+
+  void _log(String msg) {
+    if (_isDisposed) return;
+    onLog(msg);
+  }
+
+  @override
+  Future&lt;void&gt; scanAndConnect() async {
+    if (_isDisposed ||
+        status == BleStatus.scanning ||
+        status == BleStatus.connecting) {
+      return;
+    }
+
+    try {
+      await _adapter.ensurePoweredOn();
+    } on BleAdapterException catch (e) {
+      if (e.failure == BleAdapterFailure.bluetoothOff) {
+        _log('❌ スマホのBluetoothがOFFです。ONにしてください。');
+      } else {
+        _log('❌ スキャンエラー: ${e.detail}');
+      }
+      _setStatus(BleStatus.error);
+      return;
+    }
+
+    _setStatus(BleStatus.scanning);
+    _log('🔍 ターゲット BLE をスキャン中...');
+
+    late final BleFoundDevice? found;
+    try {
+      found = await _adapter.findTarget(
+        timeout: scanTimeout,
+        onAdvertisement: (name, remoteId) {
+          if (name.isNotEmpty) {
+            _log('  発見: "$name" ($remoteId)');
+          }
+        },
+      );
+    } on BleAdapterException catch (e) {
+      _log('❌ スキャンエラー: ${e.detail}');
+      _setStatus(BleStatus.error);
+      return;
+    }
+    if (found == null) {
+      _log('❌ MIRS-Robot が見つかりませんでした (タイムアウト)');
+      _setStatus(BleStatus.idle);
+      return;
+    }
+    _log('🎯 ターゲット検出: ${found.name} (${found.remoteId})');
+    await _connect(found);
+  }
+
+  Future&lt;void&gt; _connect(BleFoundDevice found) async {
+    if (_isDisposed || status == BleStatus.connected) {
+      return;
+    }
+
+    _setStatus(BleStatus.connecting);
+    _log('🔗 接続中: ${found.name}');
+
+    try {
+      await _adapter.connect(found.remoteId, timeout: connectTimeout);
+    } on BleAdapterException catch (e) {
+      if (e.failure == BleAdapterFailure.requirementsUnmet) {
+        _log('❌ Mission Characteristic が見つかりません。');
+      } else {
+        _log('❌ 接続エラー: ${e.detail}');
+      }
+      _setStatus(BleStatus.error);
+      return;
+    }
+    _log('✅ 接続成功');
+
+    final mtu = await _adapter.negotiateMtu();
+    if (mtu.requested) {
+      _log('ℹ️ MTUを設定しました: ${mtu.mtu} bytes');
+    } else if (mtu.requestFailed) {
+      _log('⚠️ MTU設定に失敗したため、現在値を使用します: ${mtu.mtu} bytes');
+    } else {
+      _log('ℹ️ 現在のMTU: ${mtu.mtu} bytes');
+    }
+
+    _scheduleDeviceId = found.remoteId;
+    _isReady = true;
+    _setStatus(BleStatus.connected);
+    _watchLinkLoss();
+  }
+
+  void _watchLinkLoss() {
+    _linkLossSub?.cancel();
+    _linkLossSub = _adapter.linkLoss.listen((_) =&gt; _handleLinkLoss());
+  }
+
+  void _handleLinkLoss() {
+    if (_isDisposed) return;
+    _isReady = false;
+    _scheduleDeviceId = null;
+    _log('🔌 切断されました');
+    _setStatus(BleStatus.disconnected);
+    if (BleReconnectPolicy.shouldReconnect(
+      status: status,
+      disposed: _isDisposed,
+    )) {
+      Future.microtask(() =&gt; scanAndConnect());
+    }
+  }
+
+  @override
+  Future&lt;bool&gt; sendCleaningZone(CleaningZoneMission zone) async {
+    if (!zone.isValid) {
+      _log('❌ 清掃範囲が不正です。');
+      return false;
+    }
+    return _sendJson(zone.toJson(), label: '清掃範囲');
+  }
+
+  String? _scheduleDeviceId;
+
+  @override
+  String? get scheduleDeviceId =&gt; _scheduleDeviceId;
+
+  @override
+  Future&lt;CleaningScheduleState?&gt; getCleaningSchedule() =&gt;
+      _exchangeSchedule({'type': 'cleaning_schedule_get'});
+
+  @override
+  Future&lt;CleaningScheduleState?&gt; sendCleaningSchedule(
+    CleaningScheduleMission schedule, {
+    required CleaningScheduleState expected,
+  }) async {
+    if (!schedule.isValid || expected.mapRevision.isEmpty) return null;
+    return _exchangeSchedule({
+      ...schedule.toJson(),
+      'revision': expected.revision,
+      'map_revision': expected.mapRevision,
+      'timezone': expected.timezone,
+    });
+  }
+
+  @override
+  Future&lt;CleaningScheduleState?&gt; cancelCleaningSchedule(int revision) =&gt;
+      _exchangeSchedule({
+        ...const CleaningScheduleCancel().toJson(),
+        'revision': revision,
+      });
+
+  /// 予約要求を送信し、最小MTUで読める応答ページを連結する。
+  Future&lt;CleaningScheduleState?&gt; _exchangeSchedule(
+    Map&lt;String, dynamic&gt; request,
+  ) async {
+    if (!_isReady || _isSending || !_adapter.hasReadableResponse) return null;
+    _isSending = true;
+    _setStatus(BleStatus.sending);
+    final device = _scheduleDeviceId;
+    final random = Random.secure();
+    final requestId = List.generate(
+      8,
+      (_) =&gt; random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    try {
+      final payloadSize = await _adapter.currentPayloadSize();
+      final bytes = utf8.encode(
+        '!\n${jsonEncode({...request, 'request_id': requestId})}\n',
+      );
+      if (bytes.length &gt; maxPayloadBytes) return null;
+      await _adapter.writeChunks(BlePayloadChunker.split(bytes, payloadSize));
+      final stopwatch = Stopwatch()..start();
+      final result = &lt;int&gt;[];
+      while (_isReady &amp;&amp;
+          _scheduleDeviceId == device &amp;&amp;
+          stopwatch.elapsed &lt; const Duration(seconds: 30) &amp;&amp;
+          result.length &lt; _maxScheduleResponseBytes) {
+        final offset = result.length.toRadixString(16).padLeft(4, '0');
+        await _adapter.writeChunks(
+          BlePayloadChunker.split(
+            ascii.encode('@$requestId:$offset\n'),
+            payloadSize,
+          ),
+        );
+        final page = await _adapter.readResponse(timeout: responseTimeout);
+        if (page.length == 4 &amp;&amp;
+            ascii.decode(page, allowInvalid: true) == 'WAIT') {
+          await Future&lt;void&gt;.delayed(const Duration(milliseconds: 100));
+          continue;
+        }
+        if (page.length &lt; 4 ||
+            page.first != 0x50 ||
+            ((page[1] &lt;&lt; 8) | page[2]) != result.length) {
+          return null;
+        }
+        result.addAll(page.skip(3));
+        if (result.length &gt; _maxScheduleResponseBytes) return null;
+        if (result.last != 0x0a) continue;
+        final json = jsonDecode(utf8.decode(result)) as Map&lt;String, dynamic&gt;;
+        if (json['request_id'] != requestId || !json.containsKey('revision')) {
+          return null;
+        }
+        return CleaningScheduleState.fromJson(json);
+      }
+      return null;
+    } catch (error) {
+      _log('定時清掃の同期に失敗しました ($error)');
+      return null;
+    } finally {
+      _isSending = false;
+      if (_isReady &amp;&amp; !_isDisposed &amp;&amp; _scheduleDeviceId == device) {
+        _setStatus(BleStatus.connected);
+      }
+    }
+  }
+
+  /// JSON化可能なオブジェクトを改行区切りでBLE送信する共通実装。
+  ///
+  /// 接続チェック・チャンク分割・ACK確認を担い、上位メソッドはバリデーションのみ。
+  Future&lt;bool&gt; _sendJson(
+    Map&lt;String, dynamic&gt; json, {
+    required String label,
+  }) async {
+    if (!_isReady) {
+      _log('❌ 未接続です。先に接続してください。');
+      return false;
+    }
+    if (_isSending) {
+      _log('⚠️ 送信中です。完了するまで次の送信はできません。');
+      return false;
+    }
+
+    _isSending = true;
+    _setStatus(BleStatus.sending);
+    try {
+      final jsonStr = jsonEncode(json);
+      final bytes = utf8.encode('$jsonStr\n');
+      final expectsAck = _adapter.hasReadableResponse;
+      late final int payloadSize;
+      try {
+        payloadSize = await _adapter.currentPayloadSize();
+      } on BleAdapterException {
+        _log('❌ BLEの送信可能サイズを取得できません。');
+        _setStatus(BleStatus.error);
+        return false;
+      }
+      if (bytes.length &gt; maxPayloadBytes) {
+        _log('❌ $labelデータが大きすぎます (${bytes.length} bytes)。');
+        _setStatus(BleStatus.connected);
+        return false;
+      }
+      if (!expectsAck &amp;&amp; bytes.length &gt; payloadSize) {
+        _log('BLEサーバーが応答特性を持たず、分割データも再構成できないため送信を中止しました。MTUを確認してください。');
+        _setStatus(BleStatus.connected);
+        return false;
+      }
+      _log('📤 $label送信中 (${bytes.length} bytes)...');
+      _log('   $jsonStr');
+
+      try {
+        await _adapter.writeChunks(BlePayloadChunker.split(bytes, payloadSize));
+      } on BleAdapterException catch (e) {
+        _log('❌ 送信エラー: ${e.detail}');
+        _isReady = false;
+        _setStatus(BleStatus.error);
+        return false;
+      }
+      if (!expectsAck) {
+        _log('BLE書き込み完了。サーバーからACKが返らないため、ROSでの受信・計画結果はPC側で確認してください。');
+        _setStatus(BleStatus.connected);
+        return true;
+      }
+      late final List&lt;int&gt; response;
+      try {
+        response = await _adapter.readResponse(timeout: responseTimeout);
+      } on BleAdapterException catch (e) {
+        _log('❌ 送信エラー: ${e.detail}');
+        _isReady = false;
+        _setStatus(BleStatus.error);
+        return false;
+      }
+      if (!BleResponse.isAccepted(response)) {
+        final responseText = utf8.decode(response, allowMalformed: true);
+        _log('❌ ロボット側で$labelが拒否されました: $responseText');
+        _setStatus(BleStatus.error);
+        return false;
+      }
+      _log('✅ $label送信完了');
+      _setStatus(BleStatus.connected);
+      return true;
+    } catch (e) {
+      _log('❌ 送信エラー: $e');
+      _setStatus(BleStatus.error);
+      return false;
+    } finally {
+      _isSending = false;
+    }
+  }
+
+  Future&lt;void&gt; disconnect() async {
+    await _linkLossSub?.cancel();
+    _linkLossSub = null;
+    _isReady = false;
+    _scheduleDeviceId = null;
+    _isSending = false;
+    try {
+      await _adapter.disconnect();
+    } catch (_) {}
+    if (!_isDisposed) {
+      _setStatus(BleStatus.idle);
+    }
+    _log('🔌 切断しました');
+  }
+
+  @override
+  Future&lt;void&gt; dispose() async {
+    _isDisposed = true;
+    stopAutoConnect();
+    await disconnect();
+    try {
+      await _adapter.dispose();
+    } catch (_) {}
+  }
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

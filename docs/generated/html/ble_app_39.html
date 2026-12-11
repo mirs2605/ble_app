@@ -1,0 +1,529 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: test/ble_home_controller_test.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_39.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">test/ble_home_controller_test.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。</p>
+<pre class="fragment">import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mirs_ble_app/controllers/ble_home_controller.dart';
+import 'package:mirs_ble_app/models/app_notice.dart';
+import 'package:mirs_ble_app/models/cleaning_schedule.dart';
+import 'package:mirs_ble_app/models/cleaning_zone.dart';
+import 'package:mirs_ble_app/models/map_config.dart';
+import 'package:mirs_ble_app/models/send_button_state.dart';
+import 'package:mirs_ble_app/services/ble_connection.dart';
+import 'package:mirs_ble_app/services/permission_gateway.dart';
+import 'package:mirs_ble_app/services/permission_service.dart';
+import 'package:mirs_ble_app/services/map_config_repository.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class FakeBleConnection implements BleConnection {
+  FakeBleConnection({required this.onLog, required this.onStatusChanged});
+
+  void Function(String message) onLog;
+  void Function(BleStatus status) onStatusChanged;
+
+  @override
+  BleStatus status = BleStatus.connected;
+
+  int startAutoCalls = 0;
+  int scanCalls = 0;
+  int sendCalls = 0;
+  int disposeCalls = 0;
+  bool sendResult = true;
+
+  @override
+  void startAutoConnect() =&gt; startAutoCalls++;
+
+  @override
+  void stopAutoConnect() {}
+
+  @override
+  Future&lt;void&gt; scanAndConnect() async {
+    scanCalls++;
+  }
+
+  @override
+  Future&lt;bool&gt; sendCleaningZone(CleaningZoneMission zone) async {
+    sendCalls++;
+    return sendResult;
+  }
+
+  final List&lt;CleaningScheduleMission&gt; schedules = [];
+  int cancelScheduleCalls = 0;
+
+  String? deviceId;
+  CleaningScheduleState? scheduleState;
+
+  @override
+  String? get scheduleDeviceId =&gt; deviceId;
+
+  @override
+  Future&lt;CleaningScheduleState?&gt; getCleaningSchedule() async =&gt; scheduleState;
+
+  @override
+  Future&lt;CleaningScheduleState?&gt; sendCleaningSchedule(
+    CleaningScheduleMission schedule, {
+    required CleaningScheduleState expected,
+  }) async {
+    schedules.add(schedule);
+    return sendResult ? scheduleState : null;
+  }
+
+  @override
+  Future&lt;CleaningScheduleState?&gt; cancelCleaningSchedule(int revision) async {
+    cancelScheduleCalls++;
+    return sendResult ? scheduleState : null;
+  }
+
+  @override
+  Future&lt;void&gt; dispose() async {
+    disposeCalls++;
+  }
+
+  void emit(BleStatus next) {
+    status = next;
+    onStatusChanged(next);
+  }
+}
+
+class FakePermissions implements PermissionGateway {
+  FakePermissions.granted()
+    : granted = true,
+      permanentlyDenied = false,
+      deniedNames = const [];
+
+  FakePermissions.denied()
+    : granted = false,
+      permanentlyDenied = true,
+      deniedNames = const ['Permission.bluetoothScan'];
+
+  final bool granted;
+  final bool permanentlyDenied;
+  final List&lt;String&gt; deniedNames;
+  bool settingsResult = true;
+
+  @override
+  Future&lt;PermissionRequestResult&gt; requestBlePermissions() async {
+    return PermissionRequestResult(
+      isGranted: granted,
+      permanentlyDenied: permanentlyDenied,
+      deniedNames: deniedNames,
+    );
+  }
+
+  @override
+  Future&lt;bool&gt; openSettings() async =&gt; settingsResult;
+}
+
+BleHomeController buildController({
+  FakeBleConnection? connection,
+  FakePermissions? permissions,
+}) {
+  final conn =
+      connection ?? FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+  final perms = permissions ?? FakePermissions.granted();
+  return BleHomeController(
+    connectionFactory: ({required onLog, required onStatusChanged}) {
+      conn.onLog = onLog;
+      conn.onStatusChanged = onStatusChanged;
+      return conn;
+    },
+    permissionGateway: perms,
+  );
+}
+
+/// コンストラクタ内の非同期自動接続を流す。
+Future&lt;void&gt; flushAsync() =&gt;
+    Future&lt;void&gt;.delayed(const Duration(milliseconds: 10));
+
+void main() {
+  setUpAll(() async {
+    sqfliteFfiInit();
+    await MapConfigRepository.init(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+  });
+
+  test('権限許可で自動接続が開始される', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+
+    await flushAsync();
+    expect(conn.startAutoCalls, 1);
+    expect(conn.scanCalls, 1);
+    expect(controller.activeNotice, AppNotice.autoConnectStarted);
+  });
+
+  test('権限拒否でスキャンせず通知する', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(
+      connection: conn,
+      permissions: FakePermissions.denied(),
+    );
+    addTearDown(controller.dispose);
+
+    await flushAsync();
+    expect(controller.permissionsPermanentlyDenied, isTrue);
+    expect(conn.scanCalls, 0);
+    expect(controller.activeNotice, AppNotice.permissionMissing);
+  });
+
+  test('空の範囲では送信せず通知する', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    // 初期選択は空。フォーム代替は数値タブ側の責務。
+    await controller.sendPressed();
+
+    expect(conn.sendCalls, 0);
+    expect(controller.activeNotice, AppNotice.specifyRange);
+    expect(controller.sendCompleted, isFalse);
+  });
+
+  test('不正な範囲では送信せず通知する', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    await controller.sendPolygon(const [
+      MapPoint(x: 0, y: 0),
+      MapPoint(x: double.nan, y: 1),
+      MapPoint(x: 1, y: 1),
+    ]);
+
+    expect(conn.sendCalls, 0);
+    expect(controller.activeNotice, AppNotice.invalidRange);
+  });
+
+  test('送信成功で完了状態になり完了通知を表示する', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+    controller.clearNotification();
+
+    controller.setSelectedMapPoints(const [
+      MapPoint(x: 1, y: 1),
+      MapPoint(x: 4, y: 1),
+      MapPoint(x: 4, y: 3),
+      MapPoint(x: 1, y: 3),
+    ]);
+    await controller.sendPressed();
+
+    expect(conn.sendCalls, 1);
+    expect(controller.sendCompleted, isTrue);
+    expect(controller.sendButtonState, SendButtonState.completed);
+    // 送信完了の文言表示は通知バーに任せる。
+    expect(controller.activeNotice, AppNotice.sendDone);
+  });
+
+  test('送信失敗で完了にならず失敗通知になる', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {})
+      ..sendResult = false;
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    controller.setSelectedMapPoints(const [
+      MapPoint(x: 1, y: 1),
+      MapPoint(x: 4, y: 1),
+      MapPoint(x: 4, y: 3),
+      MapPoint(x: 1, y: 3),
+    ]);
+    await controller.sendPressed();
+
+    expect(controller.sendCompleted, isFalse);
+    expect(controller.sendButtonState, SendButtonState.ready);
+    expect(controller.activeNotice, AppNotice.sendFailed);
+  });
+
+  test('sendingはBT表示に反映されない', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    conn.emit(BleStatus.sending);
+
+    expect(controller.status, BleStatus.sending);
+    expect(controller.statusAnnouncement, isNull);
+    expect(controller.sendButtonState, SendButtonState.sending);
+  });
+
+  test('状態変化でラベル表示される', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    conn.emit(BleStatus.scanning);
+
+    expect(controller.status, BleStatus.scanning);
+    expect(controller.statusAnnouncement, '検索中');
+  });
+
+  test('設定オープン失敗で通知する', () async {
+    final permissions = FakePermissions.granted()..settingsResult = false;
+    final controller = buildController(permissions: permissions);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    await controller.openPermissionSettings();
+
+    expect(controller.activeNotice, AppNotice.settingsOpenFailed);
+  });
+
+  test('選択変更で送信進行がリセットされる', () async {
+    final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {});
+    final controller = buildController(connection: conn);
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    controller.setSelectedMapPoints(const [
+      MapPoint(x: 1, y: 1),
+      MapPoint(x: 4, y: 1),
+      MapPoint(x: 4, y: 3),
+      MapPoint(x: 1, y: 3),
+    ]);
+    await controller.sendPressed();
+    expect(controller.sendCompleted, isTrue);
+
+    controller.setSelectedMapPoints(const [
+      MapPoint(x: 2, y: 2),
+      MapPoint(x: 5, y: 2),
+      MapPoint(x: 5, y: 4),
+      MapPoint(x: 2, y: 4),
+    ]);
+    expect(controller.sendCompleted, isFalse);
+    expect(controller.sendButtonState, SendButtonState.ready);
+  });
+
+  test('選択状態は共有インスタンスが唯一の所有者である', () async {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    const points = [
+      MapPoint(x: 2, y: 2),
+      MapPoint(x: 5, y: 2),
+      MapPoint(x: 5, y: 4),
+      MapPoint(x: 2, y: 4),
+    ];
+    controller.setSelectedMapPoints(points);
+
+    // ControllerとWidgetが同じインスタンスを見る。
+    expect(controller.mapSelection.points, points);
+    expect(controller.selectedMapPoints, points);
+
+    // 描画中の途中状態も含めてクリアされる。
+    controller.mapSelection.selectionStart = const Offset(1, 1);
+    controller.clearSelection();
+    expect(controller.mapSelection.points, isEmpty);
+    expect(controller.mapSelection.selectionStart, isNull);
+    expect(controller.selectedMapPoints, isEmpty);
+  });
+
+  test('初期状態で囲み促進ヒントが出る', () {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+
+    // 自動接続の非同期処理より前に評価：一時通知なし→ヒント表示。
+    expect(controller.activeNotice, AppNotice.encloseRange);
+  });
+
+  test('描画中はヒントが隠れ終了で戻る', () async {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await flushAsync();
+    controller.clearNotification();
+
+    controller.setSelectionIdle(false);
+    expect(controller.activeNotice, isNull);
+
+    controller.setSelectionIdle(true);
+    expect(controller.activeNotice, AppNotice.encloseRange);
+  });
+
+  test('選択確定後はヒントが出ない', () async {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await flushAsync();
+    controller.clearNotification();
+
+    controller.setSelectedMapPoints(const [
+      MapPoint(x: 1, y: 1),
+      MapPoint(x: 4, y: 1),
+      MapPoint(x: 4, y: 3),
+      MapPoint(x: 1, y: 3),
+    ]);
+    expect(controller.activeNotice, isNull);
+  });
+
+  test('一時通知がヒントより優先され消去後に復帰する', () async {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await flushAsync();
+    controller.clearNotification();
+    expect(controller.activeNotice, AppNotice.encloseRange);
+
+    controller.notifyNotice(AppNotice.sendFailed);
+    expect(controller.activeNotice, AppNotice.sendFailed);
+
+    controller.clearNotification();
+    expect(controller.activeNotice, AppNotice.encloseRange);
+  });
+
+  test('地図切替で選択範囲を破棄する', () async {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await flushAsync();
+
+    controller.setSelectedMapPoints(const [
+      MapPoint(x: 1, y: 1),
+      MapPoint(x: 4, y: 1),
+      MapPoint(x: 4, y: 3),
+      MapPoint(x: 1, y: 3),
+    ]);
+    final otherMap = controller.allMaps.firstWhere(
+      (map) =&gt; map.id != controller.activeMapConfig.id,
+    );
+
+    await controller.switchMap(otherMap);
+
+    expect(controller.activeMapConfig, otherMap);
+    expect(controller.selectedMapPoints, isEmpty);
+    await MapConfigRepository.instance.setActiveMap(
+      controller.allMaps
+          .firstWhere((map) =&gt; map.name == BuiltinMaps.gakuseigenkan.name)
+          .id!,
+    );
+  });
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

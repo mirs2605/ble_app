@@ -1,0 +1,284 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/models/cleaning_schedule.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('cleaning_schedule_source_0.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/models/cleaning_schedule.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>週次予約と機体から取得した確定状態を保持する。</p>
+<pre class="fragment">import 'cleaning_zone.dart';
+
+/// 定時清掃ミッション定義モデル。
+///
+/// 「毎週 [weekdays] の [hour]:[minute] に [zone] を清掃する」という予定を
+/// ロボットへ預ける。時刻の判定と開始はロボット側のスケジューラが担い、
+/// アプリを閉じていても、スマホが圏外でも動く。
+class CleaningScheduleMission {
+  static const String wireType = 'cleaning_schedule';
+
+  final int hour;
+  final int minute;
+
+  /// 実行する曜日。DateTime.monday(1)〜DateTime.sunday(7)。
+  final Set&lt;int&gt; weekdays;
+  final CleaningZoneMission zone;
+
+  const CleaningScheduleMission({
+    required this.hour,
+    required this.minute,
+    required this.weekdays,
+    required this.zone,
+  });
+
+  /// BLEの保存済み予約から時刻・曜日と範囲 [m] を復元する。
+  factory CleaningScheduleMission.fromJson(Map&lt;String, dynamic&gt; json) {
+    final time = (json['time'] as String).split(':');
+    final mission = CleaningScheduleMission(
+      hour: int.parse(time[0]),
+      minute: int.parse(time[1]),
+      weekdays: (json['weekdays'] as List).cast&lt;int&gt;().toSet(),
+      zone: CleaningZoneMission(
+        frameId: json['frame_id'] as String,
+        polygon: (json['polygon'] as List)
+            .map((point) =&gt; MapPoint.fromJson(point as Map&lt;String, dynamic&gt;))
+            .toList(),
+      ),
+    );
+    if (!mission.isValid) throw const FormatException('invalid schedule');
+    return mission;
+  }
+
+  /// 毎日実行する曜日の集合。
+  static const Set&lt;int&gt; everyDay = {1, 2, 3, 4, 5, 6, 7};
+
+  String get timeText =&gt;
+      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+  Map&lt;String, dynamic&gt; toJson() {
+    final days = weekdays.toList()..sort();
+    return {
+      'type': wireType,
+      'frame_id': zone.frameId,
+      'time': timeText,
+      'weekdays': days,
+      'polygon': zone.toJson()['polygon'],
+    };
+  }
+
+  bool get isValid =&gt;
+      hour &gt;= 0 &amp;&amp;
+      hour &lt;= 23 &amp;&amp;
+      minute &gt;= 0 &amp;&amp;
+      minute &lt;= 59 &amp;&amp;
+      weekdays.isNotEmpty &amp;&amp;
+      weekdays.every((d) =&gt; d &gt;= DateTime.monday &amp;&amp; d &lt;= DateTime.sunday) &amp;&amp;
+      zone.isValid;
+}
+
+/// ロボットに預けた定時清掃の予定を解除するミッション。
+class CleaningScheduleCancel {
+  static const String wireType = 'cleaning_schedule_cancel';
+
+  const CleaningScheduleCancel();
+
+  Map&lt;String, dynamic&gt; toJson() =&gt; {'type': wireType};
+}
+
+/// ロボットで確定した予約と更新番号。予約が空の場合も更新番号を保持する。
+class CleaningScheduleState {
+  final String status;
+  final int revision;
+  final String mapRevision;
+  final String timezone;
+  final String nextRun;
+
+  /// 次回予定の地方日付から数えた、機体確定の実行日 [日]。
+  final List&lt;int&gt; upcomingDays;
+  final String lastResult;
+  final String? reservedMapRevision;
+  final CleaningScheduleMission? schedule;
+
+  const CleaningScheduleState({
+    required this.status,
+    required this.revision,
+    required this.mapRevision,
+    required this.timezone,
+    this.nextRun = '',
+    this.upcomingDays = const [],
+    this.lastResult = '',
+    this.reservedMapRevision,
+    this.schedule,
+  });
+
+  factory CleaningScheduleState.fromJson(Map&lt;String, dynamic&gt; json) {
+    final data = json['schedule'] as Map&lt;String, dynamic&gt;?;
+    return CleaningScheduleState(
+      status: json['status'] as String,
+      revision: json['revision'] as int,
+      mapRevision: json['map_revision'] as String,
+      timezone: json['timezone'] as String,
+      nextRun: json['next_run'] as String,
+      upcomingDays: (json['upcoming_days'] as List? ?? const [])
+          .whereType&lt;int&gt;()
+          .where((day) =&gt; day &gt;= 0 &amp;&amp; day &lt; DateTime.daysPerWeek)
+          .toList(),
+      lastResult: json['last_result'] as String,
+      reservedMapRevision: data?['map_revision'] as String?,
+      schedule: data == null ? null : CleaningScheduleMission.fromJson(data),
+    );
+  }
+
+  Map&lt;String, dynamic&gt; toJson() =&gt; {
+    'status': status,
+    'revision': revision,
+    'map_revision': mapRevision,
+    'timezone': timezone,
+    'next_run': nextRun,
+    'upcoming_days': upcomingDays,
+    'last_result': lastResult,
+    'schedule': schedule == null
+        ? null
+        : {...schedule!.toJson(), 'map_revision': reservedMapRevision},
+  };
+}
+
+/// 一覧を取得した機体と表示時刻。キャッシュから復元した一覧は編集に使わない。
+class ScheduleView {
+  final String deviceId;
+  final DateTime syncedAt;
+  final CleaningScheduleState state;
+  final bool isLive;
+
+  const ScheduleView({
+    required this.deviceId,
+    required this.syncedAt,
+    required this.state,
+    required this.isLive,
+  });
+
+  ScheduleView get cached =&gt; ScheduleView(
+    deviceId: deviceId,
+    syncedAt: syncedAt,
+    state: state,
+    isLive: false,
+  );
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

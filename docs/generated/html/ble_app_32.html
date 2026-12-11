@@ -1,0 +1,481 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/widgets/map_management_button.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_32.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/widgets/map_management_button.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>地図の管理画面を開く操作を表示する。</p>
+<pre class="fragment">import 'package:flutter/material.dart';
+
+import '../models/map_config.dart';
+import '../services/map_image_storage.dart';
+import '../theme/app_strings.dart';
+
+class MapManagementButton extends StatelessWidget {
+  const MapManagementButton({
+    super.key,
+    required this.activeMap,
+    required this.maps,
+    required this.onSelect,
+    required this.onAdd,
+    required this.onDelete,
+    this.imageStorage,
+  });
+
+  final MapConfig activeMap;
+  final List&lt;MapConfig&gt; maps;
+  final Future&lt;void&gt; Function(MapConfig) onSelect;
+  final Future&lt;void&gt; Function(MapConfig) onAdd;
+  final Future&lt;void&gt; Function(MapConfig) onDelete;
+
+  /// 地図画像の選択・保存・削除。未指定なら端末のギャラリーとアプリ領域を使う。
+  final MapImageStorage? imageStorage;
+
+  @override
+  Widget build(BuildContext context) =&gt; OutlinedButton.icon(
+    onPressed: () =&gt; showDialog&lt;void&gt;(
+      context: context,
+      builder: (_) =&gt; _MapManagementDialog(
+        activeMap: activeMap,
+        maps: maps,
+        onSelect: onSelect,
+        onAdd: onAdd,
+        onDelete: onDelete,
+        imageStorage: imageStorage ?? MapImageStorage(),
+      ),
+    ),
+    icon: const Icon(Icons.map_outlined),
+    label: Text(activeMap.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+  );
+}
+
+class _MapManagementDialog extends StatefulWidget {
+  const _MapManagementDialog({
+    required this.activeMap,
+    required this.maps,
+    required this.onSelect,
+    required this.onAdd,
+    required this.onDelete,
+    required this.imageStorage,
+  });
+
+  final MapConfig activeMap;
+  final List&lt;MapConfig&gt; maps;
+  final Future&lt;void&gt; Function(MapConfig) onSelect;
+  final Future&lt;void&gt; Function(MapConfig) onAdd;
+  final Future&lt;void&gt; Function(MapConfig) onDelete;
+  final MapImageStorage imageStorage;
+
+  @override
+  State&lt;_MapManagementDialog&gt; createState() =&gt; _MapManagementDialogState();
+}
+
+class _MapManagementDialogState extends State&lt;_MapManagementDialog&gt; {
+  MapImageStorage get _imageStorage =&gt; widget.imageStorage;
+  late final List&lt;MapConfig&gt; _maps;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _maps = List&lt;MapConfig&gt;.of(widget.maps);
+  }
+
+  Future&lt;void&gt; _select(MapConfig map) async {
+    try {
+      if (map.id == widget.activeMap.id) {
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+      await widget.onSelect(map);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  Future&lt;void&gt; _addMap() async {
+    try {
+      final image = await _imageStorage.pickFromGallery();
+      if (!mounted || image == null) return;
+      final details = await showDialog&lt;_MapDetails&gt;(
+        context: context,
+        builder: (_) =&gt;
+            _MapDetailsDialog(width: image.width, height: image.height),
+      );
+      if (!mounted || details == null) return;
+
+      setState(() =&gt; _busy = true);
+      final path = await _imageStorage.save(image);
+      final map = MapConfig(
+        name: details.name,
+        assetPath: path,
+        resolution: details.resolution,
+        originX: details.originX,
+        originY: details.originY,
+        imageWidth: image.width.toDouble(),
+        imageHeight: image.height.toDouble(),
+      );
+      try {
+        await widget.onAdd(map);
+      } catch (_) {
+        await _imageStorage.delete(path);
+        rethrow;
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      if (mounted) setState(() =&gt; _busy = false);
+    }
+  }
+
+  Future&lt;void&gt; _delete(MapConfig map) async {
+    final confirmed = await showDialog&lt;bool&gt;(
+      context: context,
+      builder: (context) =&gt; AlertDialog(
+        title: const Text(AppStrings.deleteMapTitle),
+        content: Text(AppStrings.deleteMapConfirm(map.name)),
+        actions: [
+          TextButton(
+            onPressed: () =&gt; Navigator.pop(context, false),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            onPressed: () =&gt; Navigator.pop(context, true),
+            child: const Text(AppStrings.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await widget.onDelete(map);
+      if (mounted) {
+        setState(() =&gt; _maps.removeWhere((item) =&gt; item.id == map.id));
+      }
+      await _imageStorage.delete(map.assetPath);
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  void _showError(Object error) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppStrings.mapOperationFailed('$error'))),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =&gt; AlertDialog(
+    title: const Text(AppStrings.mapsTitle),
+    content: SizedBox(
+      width: 420,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 420),
+        child: _busy
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final map in _maps)
+                    ListTile(
+                      title: Text(map.name),
+                      subtitle: Text(
+                        '${map.imageWidth.toInt()} × '
+                        '${map.imageHeight.toInt()} px · '
+                        '${map.resolution} m/px',
+                      ),
+                      leading: Icon(
+                        map.id == widget.activeMap.id
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                      ),
+                      onTap: () =&gt; _select(map),
+                      trailing: map.id == widget.activeMap.id
+                          ? null
+                          : IconButton(
+                              tooltip: AppStrings.delete,
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () =&gt; _delete(map),
+                            ),
+                    ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _addMap,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: const Text(AppStrings.addMap),
+                  ),
+                ],
+              ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () =&gt; Navigator.of(context).pop(),
+        child: const Text(AppStrings.close),
+      ),
+    ],
+  );
+}
+
+class _MapDetails {
+  const _MapDetails({
+    required this.name,
+    required this.resolution,
+    required this.originX,
+    required this.originY,
+  });
+
+  final String name;
+  final double resolution;
+  final double originX;
+  final double originY;
+}
+
+class _MapDetailsDialog extends StatefulWidget {
+  const _MapDetailsDialog({required this.width, required this.height});
+
+  final int width;
+  final int height;
+
+  @override
+  State&lt;_MapDetailsDialog&gt; createState() =&gt; _MapDetailsDialogState();
+}
+
+class _MapDetailsDialogState extends State&lt;_MapDetailsDialog&gt; {
+  final _formKey = GlobalKey&lt;FormState&gt;();
+  final _nameController = TextEditingController();
+  final _resolutionController = TextEditingController(text: '0.05');
+  final _originXController = TextEditingController(text: '0');
+  final _originYController = TextEditingController(text: '0');
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _resolutionController.dispose();
+    _originXController.dispose();
+    _originYController.dispose();
+    super.dispose();
+  }
+
+  double? _number(String? value, {required bool positive}) {
+    final number = double.tryParse(value ?? '');
+    if (number == null || !number.isFinite || (positive &amp;&amp; number &lt;= 0)) {
+      return null;
+    }
+    return number;
+  }
+
+  @override
+  Widget build(BuildContext context) =&gt; AlertDialog(
+    title: const Text(AppStrings.mapDetailsTitle),
+    content: SizedBox(
+      width: 420,
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                AppStrings.detectedMapDimensions(widget.width, widget.height),
+              ),
+              TextFormField(
+                controller: _nameController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: AppStrings.mapName,
+                ),
+                validator: (value) =&gt; (value?.trim().isEmpty ?? true)
+                    ? AppStrings.requiredField
+                    : null,
+              ),
+              TextFormField(
+                controller: _resolutionController,
+                decoration: const InputDecoration(
+                  labelText: AppStrings.mapResolution,
+                  helperText: AppStrings.mapResolutionHelp,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (value) =&gt; _number(value, positive: true) == null
+                    ? AppStrings.positiveNumberRequired
+                    : null,
+              ),
+              TextFormField(
+                controller: _originXController,
+                decoration: const InputDecoration(
+                  labelText: AppStrings.mapOriginX,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                validator: (value) =&gt; _number(value, positive: false) == null
+                    ? AppStrings.numberRequired
+                    : null,
+              ),
+              TextFormField(
+                controller: _originYController,
+                decoration: const InputDecoration(
+                  labelText: AppStrings.mapOriginY,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                validator: (value) =&gt; _number(value, positive: false) == null
+                    ? AppStrings.numberRequired
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () =&gt; Navigator.pop(context),
+        child: const Text(AppStrings.cancel),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.pop(
+            context,
+            _MapDetails(
+              name: _nameController.text.trim(),
+              resolution: double.parse(_resolutionController.text),
+              originX: double.parse(_originXController.text),
+              originY: double.parse(_originYController.text),
+            ),
+          );
+        },
+        child: const Text(AppStrings.addMap),
+      ),
+    ],
+  );
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>
