@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -28,13 +29,18 @@ class FlutterBluePlusAdapter implements BleAdapter {
   @override
   Future<void> ensurePoweredOn() async {
     try {
-      final adapterState = await FlutterBluePlus.adapterState.first
+      final adapterState = await FlutterBluePlus.adapterState
+          .firstWhere((state) => state != BluetoothAdapterState.unknown)
           .timeout(const Duration(seconds: 5));
       if (adapterState != BluetoothAdapterState.on) {
         throw const BleAdapterException(BleAdapterFailure.bluetoothOff);
       }
     } on TimeoutException {
       throw const BleAdapterException(BleAdapterFailure.bluetoothOff);
+    } on BleAdapterException {
+      rethrow;
+    } catch (e) {
+      throw BleAdapterException(BleAdapterFailure.scanFailed, e.toString());
     }
   }
 
@@ -43,34 +49,39 @@ class FlutterBluePlusAdapter implements BleAdapter {
     required Duration timeout,
     BleAdvertisementCallback? onAdvertisement,
   }) async {
+    if (_disposed) return null;
     _seen.clear();
+    StreamSubscription<List<ScanResult>>? sub;
     try {
-      final matchingResult = FlutterBluePlus.onScanResults
-          .expand((results) => results)
-          .where((result) {
-            final serviceUuids = result.advertisementData.serviceUuids
-                .map((uuid) => uuid.str128.toLowerCase())
-                .toSet();
-            if (!BleTargetMatcher.matchesServiceUuid(serviceUuids)) {
-              return false;
-            }
-            if (_seen.length >= 200) _seen.remove(_seen.keys.first);
-            _seen[result.device.remoteId.str] = result;
-            onAdvertisement?.call(
-              _deviceName(result),
-              result.device.remoteId.str,
-            );
-            return true;
-          })
-          .first
-          .timeout(timeout);
+      final found = Completer<ScanResult>();
+      sub = FlutterBluePlus.onScanResults.listen((results) {
+        if (found.isCompleted || _disposed) return;
+        for (final result in results) {
+          final serviceUuids = result.advertisementData.serviceUuids
+              .map((uuid) => uuid.str128.toLowerCase())
+              .toSet();
+          if (!BleTargetMatcher.matchesServiceUuid(serviceUuids)) {
+            continue;
+          }
+          if (_seen.length >= 200) _seen.remove(_seen.keys.first);
+          _seen[result.device.remoteId.str] = result;
+          onAdvertisement?.call(
+            _deviceName(result),
+            result.device.remoteId.str,
+          );
+          if (!found.isCompleted) {
+            found.complete(result);
+          }
+          return;
+        }
+      });
 
       await FlutterBluePlus.startScan(
         withServices: [Guid(BleUuids.serviceUuid)],
         timeout: timeout,
       );
 
-      final result = await matchingResult;
+      final result = await found.future.timeout(timeout);
       return BleFoundDevice(
         remoteId: result.device.remoteId.str,
         name: _deviceName(result),
@@ -80,8 +91,11 @@ class FlutterBluePlusAdapter implements BleAdapter {
     } catch (e) {
       throw BleAdapterException(BleAdapterFailure.scanFailed, e.toString());
     } finally {
+      await sub?.cancel().catchError((_) {});
       if (FlutterBluePlus.isScanningNow) {
-        await FlutterBluePlus.stopScan();
+        try {
+          await FlutterBluePlus.stopScan();
+        } catch (_) {}
       }
     }
   }
@@ -101,16 +115,32 @@ class FlutterBluePlusAdapter implements BleAdapter {
         'device not found in scan: $remoteId',
       );
     }
+    await disconnect();
     final device = cached.device;
     try {
       await device.connect(timeout: timeout);
     } catch (e) {
       throw BleAdapterException(BleAdapterFailure.connectFailed, e.toString());
     }
+    if (_disposed) {
+      await device.disconnect().catchError((_) {});
+      throw const BleAdapterException(
+        BleAdapterFailure.connectFailed,
+        'disposed',
+      );
+    }
     _device = device;
 
     try {
-      final services = await device.discoverServices();
+      final services = await device.discoverServices().timeout(timeout);
+      if (_disposed) {
+        await device.disconnect().catchError((_) {});
+        _clearEndpoint();
+        throw const BleAdapterException(
+          BleAdapterFailure.connectFailed,
+          'disposed',
+        );
+      }
       final service = services
           .where((svc) => svc.serviceUuid == Guid(BleUuids.serviceUuid))
           .firstOrNull;
@@ -151,6 +181,9 @@ class FlutterBluePlusAdapter implements BleAdapter {
     await _connectionStateSub?.cancel();
     _connectionStateSub = device.connectionState.listen((state) {
       if (state == BluetoothConnectionState.disconnected) {
+        final sub = _connectionStateSub;
+        _connectionStateSub = null;
+        unawaited(sub?.cancel());
         _clearEndpoint();
         if (!_disposed && !_linkLossController.isClosed) {
           _linkLossController.add(null);
@@ -169,25 +202,29 @@ class FlutterBluePlusAdapter implements BleAdapter {
       );
     }
     if (defaultTargetPlatform != TargetPlatform.android) {
+      final mtu = device.mtuNow;
       return BleMtuInfo(
-        mtu: device.mtuNow,
-        payloadSize: device.mtuNow - 3,
+        mtu: mtu,
+        payloadSize: math.max(0, mtu - 3),
         requested: false,
         requestFailed: false,
       );
     }
     try {
-      final mtu = await device.requestMtu(247);
+      final mtu = await device
+          .requestMtu(247)
+          .timeout(const Duration(seconds: 5));
       return BleMtuInfo(
         mtu: mtu,
-        payloadSize: mtu - 3,
+        payloadSize: math.max(0, mtu - 3),
         requested: true,
         requestFailed: false,
       );
     } catch (_) {
+      final mtu = device.mtuNow;
       return BleMtuInfo(
-        mtu: device.mtuNow,
-        payloadSize: device.mtuNow - 3,
+        mtu: mtu,
+        payloadSize: math.max(0, mtu - 3),
         requested: false,
         requestFailed: true,
       );
@@ -253,15 +290,22 @@ class FlutterBluePlusAdapter implements BleAdapter {
 
   @override
   Future<void> disconnect() async {
-    await _connectionStateSub?.cancel();
+    final sub = _connectionStateSub;
     _connectionStateSub = null;
-    await _device?.disconnect().catchError((_) {});
+    final device = _device;
     _clearEndpoint();
+    await sub?.cancel().catchError((_) {});
+    await device?.disconnect().catchError((_) {});
   }
 
   @override
   Future<void> dispose() async {
     _disposed = true;
+    if (FlutterBluePlus.isScanningNow) {
+      try {
+        await FlutterBluePlus.stopScan();
+      } catch (_) {}
+    }
     await disconnect();
     await _linkLossController.close().catchError((_) {});
   }
