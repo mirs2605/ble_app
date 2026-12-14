@@ -1,0 +1,408 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: test/widget_test.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_50.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">test/widget_test.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>入力と期待する結果を比較し、対象処理の動作を確かめる試験。試験関数から確認条件を参照できる。</p>
+<pre class="fragment">import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mirs_ble_app/main.dart';
+import 'package:mirs_ble_app/models/cleaning_zone.dart';
+import 'package:mirs_ble_app/models/map_config.dart';
+import 'package:mirs_ble_app/models/map_geometry.dart';
+import 'package:mirs_ble_app/services/map_selection_controller.dart';
+import 'package:mirs_ble_app/services/ble_service.dart';
+import 'package:mirs_ble_app/services/map_config_repository.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(() async {
+    sqfliteFfiInit();
+    await MapConfigRepository.init(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+  });
+
+  testWidgets('displays the BLE client screen', (tester) async {
+    await tester.pumpWidget(const MirsBleApp());
+
+    expect(find.byIcon(Icons.map), findsOneWidget);
+    expect(find.byIcon(Icons.bluetooth), findsOneWidget);
+  });
+
+  test('serializes and validates a cleaning zone', () {
+    const mission = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 1, y: 1),
+        MapPoint(x: 4, y: 1),
+        MapPoint(x: 4, y: 3),
+      ],
+    );
+
+    expect(mission.isValid, isTrue);
+    expect(mission.toJson(), {
+      'type': 'cleaning_zone',
+      'frame_id': 'map',
+      'polygon': [
+        {'x': 1.0, 'y': 1.0},
+        {'x': 4.0, 'y': 1.0},
+        {'x': 4.0, 'y': 3.0},
+        {'x': 1.0, 'y': 1.0},
+      ],
+    });
+  });
+
+  test('accepts an already closed polygon without duplicating closure', () {
+    const mission = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 1, y: 1),
+        MapPoint(x: 4, y: 1),
+        MapPoint(x: 4, y: 3),
+        MapPoint(x: 1, y: 1),
+      ],
+    );
+
+    expect(mission.isValid, isTrue);
+    final polygon = (mission.toJson()['polygon'] as List)
+        .cast&lt;Map&lt;String, dynamic&gt;&gt;();
+    expect(polygon.length, 4);
+    expect(polygon.first, polygon.last);
+  });
+
+  test('rejects invalid points', () {
+    const mission = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 0, y: 0),
+        MapPoint(x: double.nan, y: 1),
+        MapPoint(x: 1, y: 1),
+      ],
+    );
+
+    expect(mission.isValid, isFalse);
+  });
+
+  test('rejects degenerate and self-intersecting polygons', () {
+    const zeroArea = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 0, y: 0),
+        MapPoint(x: 1, y: 0),
+        MapPoint(x: 2, y: 0),
+      ],
+    );
+    const bowTie = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 0, y: 0),
+        MapPoint(x: 3, y: 3),
+        MapPoint(x: 0, y: 3),
+        MapPoint(x: 2, y: 0),
+      ],
+    );
+
+    expect(zeroArea.isValid, isFalse);
+    expect(bowTie.isValid, isFalse);
+  });
+
+  test('rejects duplicate and out-of-range polygon points', () {
+    const duplicate = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 0, y: 0),
+        MapPoint(x: 2, y: 0),
+        MapPoint(x: 2, y: 2),
+        MapPoint(x: 2, y: 0),
+        MapPoint(x: 0, y: 2),
+      ],
+    );
+    const outOfRange = CleaningZoneMission(
+      polygon: [
+        MapPoint(x: 1000.1, y: 0),
+        MapPoint(x: 1001, y: 1),
+        MapPoint(x: 1000.1, y: 2),
+      ],
+    );
+
+    expect(duplicate.isValid, isFalse);
+    expect(outOfRange.isValid, isFalse);
+  });
+
+  test('converts map coordinates using the full displayed size', () {
+    const size = Size(561, 775);
+    const point = MapPoint(
+      x: MapGeometry.originX + MapGeometry.widthMeters / 2,
+      y: MapGeometry.originY + MapGeometry.heightMeters / 2,
+    );
+
+    // 浮動小数点の丸め(280.49999...)を許容するため誤差付き比較にする
+    final screen = MapGeometry.toScreenPoint(point, size);
+    expect(screen.dx, moreOrLessEquals(280.5, epsilon: 0.000001));
+    expect(screen.dy, moreOrLessEquals(387.5, epsilon: 0.000001));
+    expect(
+      MapGeometry.fromLocal(const Offset(561, 775), size),
+      const MapPoint(
+        x: MapGeometry.originX + MapGeometry.widthMeters,
+        y: MapGeometry.originY,
+      ),
+    );
+  });
+
+  test('selection controller detects handles across the full map', () {
+    const size = Size(561, 775);
+    final controller = MapSelectionController()
+      ..points = MapGeometry.rectangleFrom(
+        const Offset(400, 100),
+        const Offset(520, 700),
+        size,
+      );
+
+    expect(controller.hitHandle(const Offset(520, 700), size), 2);
+  });
+
+  test('uses selected map metadata for coordinate conversion and handles', () {
+    const map = MapConfig(
+      id: 10,
+      name: 'test',
+      assetPath: 'assets/maps/test.png',
+      resolution: 0.1,
+      originX: 10,
+      originY: -2,
+      imageWidth: 100,
+      imageHeight: 50,
+    );
+    const size = Size(200, 100);
+    const point = MapPoint(x: 15, y: 0.5);
+
+    expect(MapGeometry.toScreenPoint(point, size, map), const Offset(100, 50));
+    expect(
+      MapGeometry.fromLocal(const Offset(200, 100), size, map),
+      const MapPoint(x: 20, y: -2),
+    );
+
+    final selection = MapSelectionController()
+      ..points = MapGeometry.rectangleFrom(
+        const Offset(50, 20),
+        const Offset(150, 80),
+        size,
+        map,
+      );
+    expect(selection.hitHandle(const Offset(150, 80), size, map), 2);
+  });
+
+  test('creates a six-corner polygon that follows a freehand path', () {
+    const size = Size(561, 775);
+    final controller = MapSelectionController()
+      ..updatePolygonFromPath(const [
+        Offset(280, 100),
+        Offset(497, 225),
+        Offset(497, 475),
+        Offset(280, 600),
+        Offset(63, 475),
+        Offset(63, 225),
+      ], size);
+
+    expect(controller.points, hasLength(6));
+    expect(controller.points.toSet(), hasLength(6));
+    // 描画した六角形を中心から1.05倍した画面座標 [px]。
+    const expected = [
+      Offset(52.15, 218.75),
+      Offset(280, 87.5),
+      Offset(507.85, 218.75),
+      Offset(507.85, 481.25),
+      Offset(280, 612.5),
+      Offset(52.15, 481.25),
+    ];
+    for (var i = 0; i &lt; expected.length; i++) {
+      final actual = MapGeometry.toScreenPoint(controller.points[i], size);
+      expect(actual.dx, closeTo(expected[i].dx, 0.000001));
+      expect(actual.dy, closeTo(expected[i].dy, 0.000001));
+    }
+  });
+
+  test('fits the map inside the available area without distortion', () {
+    // 期待値は現行マップ画像(2857x1677, aspect=2857/1677)から算出
+    final wideArea = MapGeometry.fitWithin(const Size(1000, 600));
+    expect(wideArea.width, closeTo(1000, 0.000001));
+    expect(wideArea.height, closeTo(586.9793489674483, 0.000001));
+
+    final tallArea = MapGeometry.fitWithin(const Size(400, 1000));
+    expect(tallArea.width, closeTo(400, 0.000001));
+    expect(tallArea.height, closeTo(234.79173958697933, 0.000001));
+  });
+
+  test('only matches the configured BLE service UUID', () {
+    expect(
+      BleTargetMatcher.matchesServiceUuid([
+        '0000180d-0000-1000-8000-00805f9b34fb',
+        BleUuids.serviceUuid.toUpperCase(),
+      ]),
+      isTrue,
+    );
+    expect(
+      BleTargetMatcher.matchesServiceUuid([
+        '0000180d-0000-1000-8000-00805f9b34fb',
+      ]),
+      isFalse,
+    );
+  });
+
+  test('splits BLE payloads at the negotiated payload size', () {
+    final chunks = BlePayloadChunker.split(List&lt;int&gt;.generate(7, (i) =&gt; i), 3);
+
+    expect(chunks, [
+      [0, 1, 2],
+      [3, 4, 5],
+      [6],
+    ]);
+  });
+
+  test('reconnects only when the service is active and not connected', () {
+    expect(
+      BleReconnectPolicy.shouldReconnect(
+        status: BleStatus.disconnected,
+        disposed: false,
+      ),
+      isTrue,
+    );
+    expect(
+      BleReconnectPolicy.shouldReconnect(
+        status: BleStatus.connected,
+        disposed: false,
+      ),
+      isFalse,
+    );
+    expect(
+      BleReconnectPolicy.shouldReconnect(
+        status: BleStatus.disconnected,
+        disposed: true,
+      ),
+      isFalse,
+    );
+  });
+
+  test('accepts only an exact ACK response', () {
+    expect(BleResponse.isAccepted([65, 67, 75]), isTrue);
+    expect(BleResponse.isAccepted([78, 65, 67, 75]), isFalse);
+    expect(BleResponse.isAccepted([255]), isFalse);
+  });
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

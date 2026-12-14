@@ -4,6 +4,70 @@ import 'package:flutter/foundation.dart';
 
 import 'cleaning_zone.dart';
 
+/// 同期で機体から取得した予約の状態。日時は機体の地方時で表示する。
+class ScheduleReceipt {
+  final int revision;
+  final String mapRevision;
+  final bool mapChanged;
+  final String nextRun;
+  final String lastResult;
+  final List<int> days;
+
+  const ScheduleReceipt(
+    this.revision,
+    this.mapRevision,
+    this.mapChanged,
+    this.nextRun,
+    this.lastResult,
+    this.days,
+  );
+
+  /// 予約本体と機体の現在の地図識別子を照合する。
+  factory ScheduleReceipt.parse(Map<String, dynamic> item, String activeMap) {
+    final days = item['upcoming_days'];
+    final map = item['map_revision'];
+    if (map is! String ||
+        item['revision'] is! int ||
+        item['next_run'] is! String ||
+        item['last_result'] is! String ||
+        days is! List ||
+        days.any((d) => d is! int || d < 0 || d > 6)) {
+      throw const FormatException('invalid schedule receipt');
+    }
+    return ScheduleReceipt(
+      item['revision'],
+      map,
+      map != activeMap,
+      item['next_run'],
+      item['last_result'],
+      List<int>.from(days),
+    );
+  }
+
+  /// SQLite保存用。予約の内容比較と送信サイズ判定からは除外する。
+  String encode() => jsonEncode([
+    revision,
+    mapRevision,
+    mapChanged,
+    nextRun,
+    lastResult,
+    days,
+  ]);
+
+  /// SQLiteに保存した機体の状態を復元する。
+  factory ScheduleReceipt.decode(String value) {
+    final row = jsonDecode(value) as List;
+    return ScheduleReceipt(
+      row[0],
+      row[1],
+      row[2],
+      row[3],
+      row[4],
+      List<int>.from(row[5]),
+    );
+  }
+}
+
 /// 定時清掃の予定1件。スマホとロボットの DB が同じ形で持つ。
 ///
 /// 「毎週 [weekdays] の [hour]:[minute] に [zone] を清掃する」という内容に、
@@ -17,6 +81,7 @@ class ScheduleEntry {
   static const int maxEntries = 32;
   static const int maxWireBytes = 500;
 
+  final ScheduleReceipt? receipt;
   final String id;
 
   /// 編集のたびに 1 ずつ増える更新番号。同期では大きい方を採用する。
@@ -33,6 +98,7 @@ class ScheduleEntry {
   final CleaningZoneMission zone;
 
   const ScheduleEntry({
+    this.receipt,
     required this.id,
     required this.revision,
     this.deleted = false,
@@ -88,6 +154,7 @@ class ScheduleEntry {
   ScheduleEntry edited({bool? enabled, bool? deleted}) => ScheduleEntry(
     id: id,
     revision: revision + 1,
+    receipt: receipt,
     deleted: deleted ?? this.deleted,
     enabled: enabled ?? this.enabled,
     hour: hour,
@@ -140,7 +207,10 @@ class ScheduleEntry {
 
   /// ロボットから受け取った JSON を読む。不正なら [FormatException]。
   /// 削除済みの行は時刻・曜日・範囲が欠けていてもよい。
-  factory ScheduleEntry.fromJson(Map<String, dynamic> json) {
+  factory ScheduleEntry.fromJson(
+    Map<String, dynamic> json, {
+    ScheduleReceipt? receipt,
+  }) {
     final id = json['id'];
     final revision = json['revision'];
     if (id is! String || revision is! int) {
@@ -169,7 +239,7 @@ class ScheduleEntry {
             weekdays: const {},
             zone: const CleaningZoneMission(polygon: []),
           )
-        : _fromLiveJson(id, revision, enabled, json);
+        : _fromLiveJson(id, revision, enabled, json, receipt);
     if (!entry.isValid) {
       throw FormatException('invalid schedule: $id');
     }
@@ -181,6 +251,7 @@ class ScheduleEntry {
     int revision,
     bool enabled,
     Map<String, dynamic> json,
+    ScheduleReceipt? receipt,
   ) {
     final time = json['time'];
     final match = time is String
@@ -219,6 +290,7 @@ class ScheduleEntry {
       enabled: enabled,
       hour: int.parse(match.group(1)!),
       minute: int.parse(match.group(2)!),
+      receipt: receipt,
       weekdays: Set.unmodifiable(parsedDays),
       zone: CleaningZoneMission(
         frameId: (rawFrameId as String?) ?? 'map',
@@ -231,6 +303,7 @@ class ScheduleEntry {
   Map<String, Object?> toMap() => {
     'id': id,
     'revision': revision,
+    'receipt': receipt?.encode(),
     'deleted': deleted ? 1 : 0,
     'enabled': enabled ? 1 : 0,
     'hour': hour,
@@ -249,6 +322,9 @@ class ScheduleEntry {
       (p) => MapPoint.fromJson(Map<String, dynamic>.from(p as Map)),
     );
     return ScheduleEntry(
+      receipt: map['receipt'] == null
+          ? null
+          : ScheduleReceipt.decode(map['receipt'] as String),
       id: map['id'] as String,
       revision: map['revision'] as int,
       deleted: map['deleted'] == 1,
@@ -268,7 +344,9 @@ class ScheduleEntry {
   @override
   bool operator ==(Object other) {
     if (other is! ScheduleEntry) return false;
-    if (other.id != id || other.revision != revision || other.deleted != deleted) {
+    if (other.id != id ||
+        other.revision != revision ||
+        other.deleted != deleted) {
       return false;
     }
     if (deleted) return true;

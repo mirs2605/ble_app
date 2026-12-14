@@ -1,0 +1,594 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/controllers/ble_home_controller.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_1.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/controllers/ble_home_controller.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>BLE接続と地図操作をまとめ、画面が使う状態と操作を提供する。</p>
+<pre class="fragment">import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../models/app_notice.dart';
+import '../models/cleaning_schedule.dart';
+import '../models/cleaning_zone.dart';
+import '../models/map_config.dart';
+import '../models/send_button_state.dart';
+import '../services/ble_connection.dart';
+import '../services/ble_service.dart';
+import '../services/map_config_repository.dart';
+import '../services/map_selection_controller.dart';
+import '../services/permission_gateway.dart';
+import '../theme/app_strings.dart';
+import 'notice_board.dart';
+import 'send_mission_tracker.dart';
+
+/// 画面の協調役（facade）。BLE接続・権限・送信進行・時限表示の
+/// 詳細は [BleConnection] / [PermissionGateway] / [SendMissionTracker] /
+/// [NoticeBoard] に委ね、このクラスは配線と公開状態に徹する。
+class BleHomeController extends ChangeNotifier {
+  BleHomeController({
+    BleConnectionFactory? connectionFactory,
+    PermissionGateway? permissionGateway,
+    MapConfigRepository? mapRepository,
+  }) : _permissions = permissionGateway ?? const DefaultPermissionGateway(),
+       _mapRepo = mapRepository ?? MapConfigRepository.instance {
+    _connection = (connectionFactory ?? BleService.new)(
+      onLog: _addServiceLog,
+      onStatusChanged: _handleStatusChanged,
+    );
+    _statusBoard = NoticeBoard&lt;String&gt;(onChanged: _guardedNotify);
+    _noticeBoard = NoticeBoard&lt;AppNotice&gt;(onChanged: _guardedNotify);
+    unawaited(_startAutoConnect());
+    unawaited(_loadMapConfig());
+  }
+
+  late final BleConnection _connection;
+  final PermissionGateway _permissions;
+  final MapConfigRepository _mapRepo;
+
+  BleStatus _status = BleStatus.idle;
+  bool _permissionsPermanentlyDenied = false;
+  late final NoticeBoard&lt;String&gt; _statusBoard;
+  late final NoticeBoard&lt;AppNotice&gt; _noticeBoard;
+  final SendMissionTracker _sendTracker = SendMissionTracker();
+
+  /// 現在表示中のマップ設定。DB読み込み完了まではBuiltinMapsのデフォルト値。
+  MapConfig _activeMapConfig = BuiltinMaps.gakuseigenkan;
+
+  /// マップ一覧。DB読み込み完了後に更新される。
+  List&lt;MapConfig&gt; _allMaps = [];
+
+  /// 地図選択の唯一の所有者。MapSelectionAreaはこのインスタンスを
+  /// 直接操作し、確定時にonChangedで通知する（値のミラーは持たない）。
+  final MapSelectionController mapSelection = MapSelectionController();
+
+  /// フリーハンド描画中でないこと。MapSelectionAreaが報告する。
+  /// ヒント表示条件（未選択かつ描画中でない）の後半を担う。
+  bool _selectionIdle = true;
+  final List&lt;String&gt; _logs = [];
+  int selectedTabIndex = 1;
+  bool _isDisposed = false;
+  bool _autoConnectStarted = false;
+
+  BleStatus get status =&gt; _status;
+  bool get permissionsPermanentlyDenied =&gt; _permissionsPermanentlyDenied;
+  String? get statusAnnouncement =&gt; _statusBoard.value;
+
+  /// 現在アクティブなマップ設定。
+  MapConfig get activeMapConfig =&gt; _activeMapConfig;
+
+  /// 登録済みマップ一覧。
+  List&lt;MapConfig&gt; get allMaps =&gt; List.unmodifiable(_allMaps);
+
+  /// 表示中の独立通知。一時通知（3秒）を優先し、なければ囲み促進のヒント。
+  /// ヒント条件は従来の画面下表示と同一：未選択かつ描画中でないこと。
+  AppNotice? get activeNotice {
+    final hint = _selectionIdle &amp;&amp; mapSelection.points.isEmpty
+        ? AppNotice.encloseRange
+        : null;
+    return _noticeBoard.value ?? hint;
+  }
+
+  bool get sendCompleted =&gt; _sendTracker.sendCompleted;
+  SendButtonState get sendButtonState =&gt; _sendTracker.buttonState;
+  List&lt;String&gt; get logs =&gt; List.unmodifiable(_logs);
+  List&lt;MapPoint&gt; get selectedMapPoints =&gt;
+      List&lt;MapPoint&gt;.unmodifiable(mapSelection.points);
+  bool get canSendSelectedMap =&gt; canSendPolygon(mapSelection.points);
+
+  void _guardedNotify() {
+    if (!_isDisposed) notifyListeners();
+  }
+
+  /// DBからアクティブマップと一覧を読み込む。
+  Future&lt;void&gt; _loadMapConfig() async {
+    if (_isDisposed) return;
+    final active = await _mapRepo.activeMap();
+    final all = await _mapRepo.allMaps();
+    if (_isDisposed) return;
+    _activeMapConfig = active;
+    _allMaps = all;
+    notifyListeners();
+  }
+
+  /// アクティブマップを切り替える。
+  Future&lt;void&gt; switchMap(MapConfig config) async {
+    if (_isDisposed) return;
+    final id = config.id;
+    if (id == null) return;
+    await _mapRepo.setActiveMap(id);
+    if (_isDisposed) return;
+    _activeMapConfig = config;
+    // マップ切り替え時は選択をリセットする。
+    clearSelection();
+    notifyListeners();
+  }
+
+  /// マップを追加してアクティブにする。
+  Future&lt;void&gt; addMap(MapConfig config) async {
+    if (_isDisposed) return;
+    final saved = await _mapRepo.addMap(config);
+    await _mapRepo.setActiveMap(saved.id!);
+    if (_isDisposed) return;
+    _activeMapConfig = saved;
+    _allMaps = await _mapRepo.allMaps();
+    clearSelection();
+    notifyListeners();
+  }
+
+  /// マップを削除する。アクティブマップは削除不可。
+  Future&lt;void&gt; deleteMap(MapConfig config) async {
+    if (_isDisposed) return;
+    final id = config.id;
+    if (id == null) return;
+    try {
+      await _mapRepo.deleteMap(id);
+    } on StateError catch (e) {
+      addLog('❌ ${e.message}');
+      return;
+    }
+    if (_isDisposed) return;
+    _allMaps = await _mapRepo.allMaps();
+    notifyListeners();
+  }
+
+  void selectTab(int index) {
+    if (_isDisposed) return;
+    selectedTabIndex = index;
+    _guardedNotify();
+  }
+
+  void setSelectedMapPoints(List&lt;MapPoint&gt; points) {
+    mapSelection.points = List&lt;MapPoint&gt;.from(points);
+    _sendTracker.resetProgress();
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    mapSelection.clear();
+    _sendTracker.resetProgress();
+    notifyListeners();
+  }
+
+  /// MapSelectionAreaからの描画状態報告を受け取る。
+  void setSelectionIdle(bool idle) {
+    if (_isDisposed || _selectionIdle == idle) return;
+    _selectionIdle = idle;
+    notifyListeners();
+  }
+
+  void showStatusAnnouncement() {
+    _statusBoard.show(AppStrings.bleStatusLabel(_status));
+  }
+
+  /// Bluetoothステータスとは無関係な独立通知を表示する。
+  /// 文言・アイコン・色は [AppNotice] からテーマ層が解決する。
+  /// [duration] 経過後に上端へスライドして自動で非表示になる。
+  void notifyNotice(
+    AppNotice notice, {
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    if (_isDisposed) return;
+    _noticeBoard.show(notice, duration: duration);
+  }
+
+  void clearNotification() {
+    _noticeBoard.clear();
+  }
+
+  void addLog(String message) {
+    if (_isDisposed) return;
+    _addLog(message);
+  }
+
+  /// 地図タブ用。選択中の範囲を送信する。
+  Future&lt;void&gt; sendPressed() =&gt;
+      sendPolygon(List&lt;MapPoint&gt;.from(mapSelection.points));
+
+  /// 任意の多角形を送信する。数値タブはフォーム値をパースして渡す。
+  /// 空・不正な入力は送信せず、対応する通知を出す。
+  Future&lt;void&gt; sendPolygon(List&lt;MapPoint&gt; polygon) async {
+    if (polygon.isEmpty) {
+      addLog('❌ ${AppStrings.specifyRange}');
+      notifyNotice(AppNotice.specifyRange);
+      return;
+    }
+
+    final zone = CleaningZoneMission(polygon: polygon);
+    if (!zone.isValid) {
+      addLog('❌ ${AppStrings.invalidRange}');
+      notifyNotice(AppNotice.invalidRange);
+      return;
+    }
+
+    _sendTracker.beginSend();
+    notifyListeners();
+    final sent = await _connection.sendCleaningZone(zone);
+    if (_isDisposed) return;
+    if (sent) {
+      _sendTracker.succeed(List&lt;MapPoint&gt;.from(polygon));
+      // 送信完了の文言表示は通知バーに任せる。
+      notifyNotice(AppNotice.sendDone);
+    } else {
+      _sendTracker.failSend();
+      notifyNotice(AppNotice.sendFailed);
+    }
+    notifyListeners();
+  }
+
+  /// 選択範囲を予約に使用できるかを返す。
+  bool get hasValidScheduleSelection =&gt;
+      CleaningZoneMission(polygon: mapSelection.points).isValid;
+
+  ScheduleView? _scheduleView;
+  Future&lt;ScheduleView?&gt;? _scheduleRefresh;
+
+  /// 接続中は機体の確定状態を取得し、切断中は最後に取得した状態を返す。
+  Future&lt;ScheduleView?&gt; refreshSchedule() async {
+    if (_scheduleRefresh case final pending?) return pending;
+    final pending = _loadSchedule();
+    _scheduleRefresh = pending;
+    try {
+      return await pending;
+    } finally {
+      _scheduleRefresh = null;
+    }
+  }
+
+  Future&lt;ScheduleView?&gt; _loadSchedule() async {
+    final deviceId = _connection.scheduleDeviceId;
+    if (deviceId != null &amp;&amp; _status == BleStatus.connected) {
+      final result = await _connection.getCleaningSchedule();
+      if (_isDisposed || deviceId != _connection.scheduleDeviceId) return null;
+      if (result != null &amp;&amp; result.status == 'ok') {
+        return _rememberSchedule(deviceId, result);
+      }
+    }
+    try {
+      final cached = await _mapRepo.loadScheduleCache(deviceId);
+      if (_isDisposed || _connection.scheduleDeviceId != deviceId) return null;
+      return cached ??
+          (deviceId == null || _scheduleView?.deviceId == deviceId
+              ? _scheduleView?.cached
+              : null);
+    } catch (error) {
+      addLog('予約キャッシュを読み込めませんでした ($error)');
+      return null;
+    }
+  }
+
+  Future&lt;ScheduleView&gt; _rememberSchedule(
+    String deviceId,
+    CleaningScheduleState state,
+  ) async {
+    final view = ScheduleView(
+      deviceId: deviceId,
+      syncedAt: DateTime.now(),
+      state: state,
+      isLive: true,
+    );
+    _scheduleView = view;
+    try {
+      await _mapRepo.saveScheduleCache(view);
+    } catch (error) {
+      addLog('予約キャッシュを保存できませんでした ($error)');
+    }
+    return view;
+  }
+
+  /// 表示中の更新番号を条件に、時刻・曜日・範囲の変更を保存する。
+  Future&lt;void&gt; sendSchedule({
+    required int hour,
+    required int minute,
+    required Set&lt;int&gt; weekdays,
+    required ScheduleView expected,
+    required bool replaceZone,
+  }) async {
+    if (!_canEditSchedule(expected)) {
+      notifyNotice(AppNotice.sendFailed);
+      return;
+    }
+    final stored = expected.state.schedule;
+    final zone = replaceZone || stored == null
+        ? CleaningZoneMission(polygon: List&lt;MapPoint&gt;.of(mapSelection.points))
+        : stored.zone;
+    if (zone.polygon.isEmpty) {
+      notifyNotice(AppNotice.specifyRange);
+      return;
+    }
+    final schedule = CleaningScheduleMission(
+      hour: hour,
+      minute: minute,
+      weekdays: weekdays,
+      zone: zone,
+    );
+    if (!schedule.isValid ||
+        (!replaceZone &amp;&amp;
+            expected.state.reservedMapRevision != expected.state.mapRevision)) {
+      notifyNotice(AppNotice.invalidSchedule);
+      return;
+    }
+    final result = await _connection.sendCleaningSchedule(
+      schedule,
+      expected: expected.state,
+    );
+    await _showScheduleResult(
+      expected.deviceId,
+      result,
+      AppNotice.scheduleDone,
+    );
+  }
+
+  /// 表示中の予約を更新番号付きで削除する。
+  Future&lt;void&gt; cancelSchedule(ScheduleView expected) async {
+    if (!_canEditSchedule(expected)) {
+      notifyNotice(AppNotice.sendFailed);
+      return;
+    }
+    final result = await _connection.cancelCleaningSchedule(
+      expected.state.revision,
+    );
+    await _showScheduleResult(
+      expected.deviceId,
+      result,
+      AppNotice.scheduleCanceled,
+    );
+  }
+
+  bool _canEditSchedule(ScheduleView expected) =&gt;
+      expected.isLive &amp;&amp;
+      _status == BleStatus.connected &amp;&amp;
+      _connection.scheduleDeviceId == expected.deviceId;
+
+  Future&lt;void&gt; _showScheduleResult(
+    String deviceId,
+    CleaningScheduleState? result,
+    AppNotice success,
+  ) async {
+    if (_isDisposed || deviceId != _connection.scheduleDeviceId) return;
+    if (result != null &amp;&amp;
+        (result.status == 'ok' || result.status == 'conflict')) {
+      await _rememberSchedule(deviceId, result);
+    }
+    if (_isDisposed) return;
+    notifyNotice(switch (result?.status) {
+      'ok' =&gt; success,
+      'conflict' =&gt; AppNotice.scheduleConflict,
+      'invalid' =&gt; AppNotice.invalidSchedule,
+      _ =&gt; AppNotice.sendFailed,
+    });
+  }
+
+  /// 送信ボタン活性条件。数値タブはフォーム値で判定する。
+  bool canSendPolygon(List&lt;MapPoint&gt; polygon) =&gt;
+      _status == BleStatus.connected &amp;&amp; _sendTracker.canSend(polygon);
+
+  Future&lt;void&gt; openPermissionSettings() async {
+    final opened = await _permissions.openSettings();
+    if (!opened) {
+      addLog('❌ ${AppStrings.settingsOpenFailed}');
+      notifyNotice(AppNotice.settingsOpenFailed);
+    }
+  }
+
+  Future&lt;void&gt; _startAutoConnect() async {
+    if (_autoConnectStarted || _isDisposed) return;
+    _autoConnectStarted = true;
+    if (!await _requestPermissions() || _isDisposed) return;
+    _connection.startAutoConnect();
+    addLog(AppStrings.autoConnectGuide);
+    notifyNotice(AppNotice.autoConnectStarted);
+    unawaited(_connection.scanAndConnect());
+  }
+
+  Future&lt;bool&gt; _requestPermissions() async {
+    final result = await _permissions.requestBlePermissions();
+    if (_isDisposed) return false;
+    _permissionsPermanentlyDenied = result.permanentlyDenied;
+    notifyListeners();
+    if (!result.isGranted) {
+      addLog(AppStrings.permissionMissingDetails(result.deniedNames));
+      notifyNotice(AppNotice.permissionMissing);
+      return false;
+    }
+    return true;
+  }
+
+  void _handleStatusChanged(BleStatus status) {
+    if (_isDisposed) return;
+    // 送信中はBTアイコンを反応させない。送信表示は送信ボタンと
+    // 独立通知バー側に任せ、接続表示は維持する。
+    // BLE層内部の status は sending になるため自動再スキャン抑止は効く。
+    if (status == BleStatus.sending) {
+      _status = status;
+      _sendTracker.markSending();
+      notifyListeners();
+      return;
+    }
+    _sendTracker.isSending = false;
+    // 送信成功後の connected -&gt; connected など、状態が変わっていない場合は
+    // 「接続済み」を再表示しない（送信のたびにアイコンが膨らむのを防ぐ）。
+    if (status == _status) {
+      notifyListeners();
+      return;
+    }
+    final previous = _status;
+    _status = status;
+    _statusBoard.show(AppStrings.bleStatusLabel(status));
+    if (status == BleStatus.connected &amp;&amp;
+        previous != BleStatus.sending &amp;&amp;
+        _connection.scheduleDeviceId != null) {
+      unawaited(refreshSchedule());
+    }
+  }
+
+  void _addServiceLog(String message) {
+    if (_isDisposed) return;
+    _addLog(message, trim: true);
+  }
+
+  void _addLog(String message, {bool trim = false}) {
+    if (_isDisposed) return;
+    final now = DateTime.now();
+    final timestamp =
+        '[${now.hour.toString().padLeft(2, '0')}:'
+        '${now.minute.toString().padLeft(2, '0')}:'
+        '${now.second.toString().padLeft(2, '0')}]';
+    _logs.insert(0, '$timestamp $message');
+    if (trim &amp;&amp; _logs.length &gt; 100) {
+      _logs.removeLast();
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _connection.stopAutoConnect();
+    unawaited(_connection.dispose());
+    _statusBoard.dispose();
+    _noticeBoard.dispose();
+    super.dispose();
+  }
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

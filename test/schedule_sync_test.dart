@@ -43,6 +43,49 @@ ScheduleEntry _entry(
   zone: const CleaningZoneMission(polygon: _quad),
 );
 
+class _PagedAdapter extends FakeBleAdapter {
+  bool badOffset = false;
+  Map<String, dynamic> request = {};
+  List<int> payload = [];
+
+  @override
+  Future<void> writeChunks(List<List<int>> chunks) async {
+    await super.writeChunks(chunks);
+    final frame = utf8.decode(chunks.expand((c) => c).toList()).trim();
+    if (frame.startsWith('@')) {
+      expect(frame.substring(1, 17), request['request_id']);
+      final offset = int.parse(frame.substring(18), radix: 16);
+      responseQueue.add([
+        80,
+        offset >> 8,
+        (offset + (badOffset ? 1 : 0)) & 255,
+        ...payload.skip(offset).take(18),
+      ]);
+      return;
+    }
+    request = jsonDecode(frame);
+    final item = request['type'] == 'schedule_pull'
+        ? _entry('a').toJson()
+        : request;
+    final body = jsonEncode({
+      'request_id': request['request_id'],
+      'status': 'ok',
+      'count': 1,
+      'index': 0,
+      'map_revision': 'a' * 64,
+      'item': {
+        ...item,
+        'map_revision': 'a' * 64,
+        'next_run': '2026-12-14T09:30:00+09:00',
+        'last_result': 'busy',
+        'upcoming_days': [0, 2, 4],
+      },
+    });
+    payload = utf8.encode('$body\n');
+    responseQueue.add(ascii.encode('READ'));
+  }
+}
+
 Future<ScheduleRepository> _openRepo() => ScheduleRepository.open(
   factory: databaseFactoryFfi,
   path: inMemoryDatabasePath,
@@ -154,27 +197,30 @@ void main() {
       expect(tombstoneJson.containsKey('polygon'), isFalse);
     });
 
-    test('fromJsonは不正な型(frame_id/polygon要素/weekdays/bool)でFormatExceptionを投げる', () {
-      for (final bad in [
-        {..._entry('a').toJson(), 'frame_id': 123},
-        {
-          ..._entry('a').toJson(),
-          'polygon': ['not-a-map'],
-        },
-        {
-          ..._entry('a').toJson(),
-          'weekdays': [1, 'bad'],
-        },
-        {
-          ..._entry('a').toJson(),
-          'weekdays': [3, 1],
-        },
-        {..._entry('a').toJson(), 'deleted': 'true'},
-        {..._entry('a').toJson(), 'enabled': 'false'},
-      ]) {
-        expect(() => ScheduleEntry.fromJson(bad), throwsFormatException);
-      }
-    });
+    test(
+      'fromJsonは不正な型(frame_id/polygon要素/weekdays/bool)でFormatExceptionを投げる',
+      () {
+        for (final bad in [
+          {..._entry('a').toJson(), 'frame_id': 123},
+          {
+            ..._entry('a').toJson(),
+            'polygon': ['not-a-map'],
+          },
+          {
+            ..._entry('a').toJson(),
+            'weekdays': [1, 'bad'],
+          },
+          {
+            ..._entry('a').toJson(),
+            'weekdays': [3, 1],
+          },
+          {..._entry('a').toJson(), 'deleted': 'true'},
+          {..._entry('a').toJson(), 'enabled': 'false'},
+        ]) {
+          expect(() => ScheduleEntry.fromJson(bad), throwsFormatException);
+        }
+      },
+    );
 
     test('500バイトを超える予定は無効と判定され、createは座標を丸めて12頂点でも収まる', () {
       final hugePolygon = List.generate(
@@ -304,6 +350,23 @@ void main() {
       expect((await repo.get('both'))!.revision, 2);
     });
 
+    test('別端末の更新後はローカルの番号が大きくても上書きしない', () async {
+      final repo = await _openRepo();
+      addTearDown(repo.close);
+      ScheduleEntry received(int revision) => ScheduleEntry.fromJson(
+        _entry('shared', revision: revision).toJson(),
+        receipt: ScheduleReceipt(revision, 'map', false, '', '', []),
+      );
+      await repo.save(received(1).edited(enabled: false).edited(deleted: true));
+      final conn = FakeBleConnection(onLog: (_) {}, onStatusChanged: (_) {})
+        ..remoteSchedules = [received(2)];
+      final service = ScheduleSyncService(repository: repo, connection: conn);
+      expect((await service.sync()).conflict, isTrue);
+      expect(conn.pushed, isEmpty);
+      expect(await repo.get('shared'), received(2));
+      expect((await service.sync()).conflict, isFalse);
+    });
+
     test('取得に失敗したらDBを変えず失敗を返す', () async {
       final repo = await _openRepo();
       addTearDown(repo.close);
@@ -344,9 +407,33 @@ void main() {
 
   group('BleRobotLink', () {
     BleRobotLink build(FakeBleAdapter adapter, List<String> logs) =>
-        BleRobotLink(onLog: logs.add, onStatusChanged: (_) {}, adapter: adapter);
+        BleRobotLink(
+          onLog: logs.add,
+          onStatusChanged: (_) {},
+          adapter: adapter,
+        );
 
     List<int> reply(Map<String, dynamic> json) => utf8.encode(jsonEncode(json));
+
+    test('分割応答を照合し、オフラインの複数編集に取得時の更新番号を使う', () async {
+      final adapter = _PagedAdapter();
+      final service = build(adapter, []);
+      addTearDown(service.dispose);
+      await service.scanAndConnect();
+      final repo = await _openRepo();
+      addTearDown(repo.close);
+      final sync = ScheduleSyncService(repository: repo, connection: service);
+      expect((await sync.sync()).ok, isTrue);
+      final entry = (await repo.get('a'))!;
+      expect(entry.receipt!.lastResult, 'busy');
+      await repo.save(entry.edited(enabled: false).edited(enabled: true));
+      expect((await sync.sync()).ok, isTrue);
+      expect(adapter.request['expected_revision'], 1);
+      expect(adapter.request['revision'], 3);
+      expect((await repo.get('a'))!.receipt!.revision, 3);
+      adapter.badOffset = true;
+      expect(await service.pullSchedules(), isNull);
+    });
 
     test('予定を1件ずつ取得して全件を返す', () async {
       final adapter = FakeBleAdapter();
@@ -370,7 +457,9 @@ void main() {
       final request = jsonDecode(
         utf8.decode(adapter.written!.expand((c) => c).toList()),
       );
-      expect(request, {'type': 'schedule_pull', 'index': 1});
+      expect(request['type'], 'schedule_pull');
+      expect(request['index'], 1);
+      expect(request['request_id'], matches(r'^[0-9a-f]{16}$'));
     });
 
     test('件数0なら空リスト', () async {
@@ -401,7 +490,11 @@ void main() {
       addTearDown(service.dispose);
       adapter.responseQueue.addAll([
         reply({'count': 2, 'index': 0, 'item': _entry('a').toJson()}),
-        reply({'count': 2, 'index': 0, 'item': _entry('a').toJson()}), // index不一致
+        reply({
+          'count': 2,
+          'index': 0,
+          'item': _entry('a').toJson(),
+        }), // index不一致
       ]);
       await service.scanAndConnect();
       expect(await service.pullSchedules(), isNull);

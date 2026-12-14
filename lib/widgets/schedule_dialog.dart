@@ -67,8 +67,10 @@ class _SchedulePanelState extends State<SchedulePanel> {
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Text(AppStrings.scheduleEmpty),
                       ),
-                    for (final entry in entries)
+                    for (final entry in entries) ...[
                       ScheduleEntryTile(entry: entry, host: _host),
+                      if (entry.receipt != null) _ScheduleTimeline(entry),
+                    ],
                     const Divider(height: 24),
                     const Text(AppStrings.scheduleAddTitle),
                     const SizedBox(height: 8),
@@ -149,6 +151,54 @@ class ScheduleEntryTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 同期時点の機体の予定と直近の開始受付結果を表示する。
+class _ScheduleTimeline extends StatelessWidget {
+  const _ScheduleTimeline(this.entry);
+  final ScheduleEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final receipt = entry.receipt!;
+    // UTCへの自動変換を避け、機体の地方日付に日数を足す。
+    final first = receipt.nextRun.length >= 10
+        ? DateTime.tryParse('${receipt.nextRun.substring(0, 10)}T00:00:00Z')
+        : null;
+    final dates = [
+      if (entry.enabled &&
+          receipt.revision == entry.revision &&
+          !receipt.mapChanged &&
+          first != null)
+        for (final offset in receipt.days) first.add(Duration(days: offset)),
+    ];
+    String label(DateTime day) =>
+        '${day.month}/${day.day}（${AppStrings.weekdayLabels[day.weekday - 1]}） ${entry.timeText}';
+    final title = receipt.mapChanged
+        ? '地図が異なるか未取得のため実行保留'
+        : receipt.revision != entry.revision
+        ? '変更は未同期'
+        : !entry.enabled
+        ? '無効'
+        : dates.isEmpty
+        ? '次回予定なし'
+        : '次回 ${label(dates.first)}';
+    return ExpansionTile(
+      key: PageStorageKey('timeline-${entry.id}'),
+      leading: const Icon(Icons.timeline),
+      title: Text(title),
+      subtitle: Text(
+        '同期時点の機体情報・前回の開始受付 ${receipt.lastResult.isEmpty ? "記録なし" : receipt.lastResult}',
+      ),
+      children: [
+        for (final date in dates)
+          ListTile(
+            leading: const Icon(Icons.schedule),
+            title: Text(label(date)),
+          ),
+      ],
     );
   }
 }

@@ -9,7 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/schedule_entry.dart';
 
 const _dbName = 'schedules.db';
-const _dbVersion = 1;
+const _dbVersion = 2;
 const _table = 'schedules';
 
 class ScheduleRepository {
@@ -31,6 +31,11 @@ class ScheduleRepository {
       options: OpenDatabaseOptions(
         version: _dbVersion,
         singleInstance: singleInstance,
+        onUpgrade: (db, oldVersion, _) async {
+          if (oldVersion < 2) {
+            await db.execute('ALTER TABLE $_table ADD COLUMN receipt TEXT');
+          }
+        },
         onCreate: (db, _) => db.execute('''
           CREATE TABLE $_table (
             id       TEXT    PRIMARY KEY,
@@ -41,6 +46,7 @@ class ScheduleRepository {
             minute   INTEGER NOT NULL,
             weekdays TEXT    NOT NULL,
             frame_id TEXT    NOT NULL,
+            receipt  TEXT,
             polygon  TEXT    NOT NULL
           )
         '''),
@@ -133,6 +139,16 @@ class ScheduleRepository {
     );
     return true;
   });
+
+  /// 同期中に端末で編集されても、機体が受理した更新番号と表示情報だけを記録する。
+  Future<void> remember(String id, ScheduleReceipt receipt) async {
+    await _db.update(
+      _table,
+      {'receipt': receipt.encode()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
 
   Future<void> save(ScheduleEntry entry) => saveAll([entry]);
 

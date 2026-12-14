@@ -1,0 +1,407 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/services/flutter_blue_plus_adapter.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_16.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/services/flutter_blue_plus_adapter.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>flutter_blue_plusを使ってBLEの探索・接続・通信を行う。</p>
+<pre class="fragment">import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+
+import 'ble_adapter.dart';
+import 'ble_protocol.dart';
+
+/// [BleAdapter] の実機実装。flutter_blue_plusへの依存はこのファイルに閉じる。
+/// `dart:io` は使わず、プラットフォーム分岐は [defaultTargetPlatform] で行う。
+class FlutterBluePlusAdapter implements BleAdapter {
+  BluetoothDevice? _device;
+  BluetoothCharacteristic? _missionChar;
+  BluetoothCharacteristic? _responseChar;
+  final Map&lt;String, ScanResult&gt; _seen = {};
+  final StreamController&lt;void&gt; _linkLossController =
+      StreamController&lt;void&gt;.broadcast();
+  StreamSubscription&lt;BluetoothConnectionState&gt;? _connectionStateSub;
+  bool _disposed = false;
+
+  @override
+  bool get hasReadableResponse =&gt;
+      _responseChar != null &amp;&amp; _responseChar!.properties.read;
+
+  @override
+  Stream&lt;void&gt; get linkLoss =&gt; _linkLossController.stream;
+
+  @override
+  Future&lt;void&gt; ensurePoweredOn() async {
+    try {
+      final adapterState = await FlutterBluePlus.adapterState.first
+          .timeout(const Duration(seconds: 5));
+      if (adapterState != BluetoothAdapterState.on) {
+        throw const BleAdapterException(BleAdapterFailure.bluetoothOff);
+      }
+    } on TimeoutException {
+      throw const BleAdapterException(BleAdapterFailure.bluetoothOff);
+    }
+  }
+
+  @override
+  Future&lt;BleFoundDevice?&gt; findTarget({
+    required Duration timeout,
+    BleAdvertisementCallback? onAdvertisement,
+  }) async {
+    _seen.clear();
+    try {
+      final matchingResult = FlutterBluePlus.onScanResults
+          .expand((results) =&gt; results)
+          .where((result) {
+            final serviceUuids = result.advertisementData.serviceUuids
+                .map((uuid) =&gt; uuid.str128.toLowerCase())
+                .toSet();
+            if (!BleTargetMatcher.matchesServiceUuid(serviceUuids)) {
+              return false;
+            }
+            if (_seen.length &gt;= 200) _seen.remove(_seen.keys.first);
+            _seen[result.device.remoteId.str] = result;
+            onAdvertisement?.call(
+              _deviceName(result),
+              result.device.remoteId.str,
+            );
+            return true;
+          })
+          .first
+          .timeout(timeout);
+
+      await FlutterBluePlus.startScan(
+        withServices: [Guid(BleUuids.serviceUuid)],
+        timeout: timeout,
+      );
+
+      final result = await matchingResult;
+      return BleFoundDevice(
+        remoteId: result.device.remoteId.str,
+        name: _deviceName(result),
+      );
+    } on TimeoutException {
+      return null;
+    } catch (e) {
+      throw BleAdapterException(BleAdapterFailure.scanFailed, e.toString());
+    } finally {
+      if (FlutterBluePlus.isScanningNow) {
+        await FlutterBluePlus.stopScan();
+      }
+    }
+  }
+
+  @override
+  Future&lt;void&gt; connect(String remoteId, {required Duration timeout}) async {
+    if (_disposed) {
+      throw const BleAdapterException(
+        BleAdapterFailure.connectFailed,
+        'disposed',
+      );
+    }
+    final cached = _seen[remoteId];
+    if (cached == null) {
+      throw BleAdapterException(
+        BleAdapterFailure.connectFailed,
+        'device not found in scan: $remoteId',
+      );
+    }
+    final device = cached.device;
+    try {
+      await device.connect(timeout: timeout);
+    } catch (e) {
+      throw BleAdapterException(BleAdapterFailure.connectFailed, e.toString());
+    }
+    _device = device;
+
+    try {
+      final services = await device.discoverServices();
+      final service = services
+          .where((svc) =&gt; svc.serviceUuid == Guid(BleUuids.serviceUuid))
+          .firstOrNull;
+      _missionChar = service?.characteristics
+          .where(
+            (char) =&gt;
+                char.characteristicUuid == Guid(BleUuids.missionCharUuid),
+          )
+          .firstOrNull;
+      _responseChar = service?.characteristics
+          .where(
+            (char) =&gt;
+                char.characteristicUuid == Guid(BleUuids.responseCharUuid),
+          )
+          .firstOrNull;
+
+      final hasWritableMission =
+          _missionChar != null &amp;&amp; _missionChar!.properties.write;
+      if (!hasWritableMission) {
+        await device.disconnect().catchError((_) {});
+        _clearEndpoint();
+        throw const BleAdapterException(
+          BleAdapterFailure.requirementsUnmet,
+        );
+      }
+      if (!hasReadableResponse) {
+        debugPrint(
+          'BLE server has no readable response characteristic; write completion is transport confirmation only.',
+        );
+      }
+    } catch (e) {
+      if (e is BleAdapterException) rethrow;
+      await device.disconnect().catchError((_) {});
+      _clearEndpoint();
+      throw BleAdapterException(BleAdapterFailure.connectFailed, e.toString());
+    }
+
+    await _connectionStateSub?.cancel();
+    _connectionStateSub = device.connectionState.listen((state) {
+      if (state == BluetoothConnectionState.disconnected) {
+        _clearEndpoint();
+        if (!_disposed &amp;&amp; !_linkLossController.isClosed) {
+          _linkLossController.add(null);
+        }
+      }
+    });
+  }
+
+  @override
+  Future&lt;BleMtuInfo&gt; negotiateMtu() async {
+    final device = _device;
+    if (device == null) {
+      throw const BleAdapterException(
+        BleAdapterFailure.connectFailed,
+        'not connected',
+      );
+    }
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return BleMtuInfo(
+        mtu: device.mtuNow,
+        payloadSize: device.mtuNow - 3,
+        requested: false,
+        requestFailed: false,
+      );
+    }
+    try {
+      final mtu = await device.requestMtu(247);
+      return BleMtuInfo(
+        mtu: mtu,
+        payloadSize: mtu - 3,
+        requested: true,
+        requestFailed: false,
+      );
+    } catch (_) {
+      return BleMtuInfo(
+        mtu: device.mtuNow,
+        payloadSize: device.mtuNow - 3,
+        requested: false,
+        requestFailed: true,
+      );
+    }
+  }
+
+  @override
+  Future&lt;int&gt; currentPayloadSize() async {
+    final device = _device;
+    if (device == null) {
+      throw const BleAdapterException(
+        BleAdapterFailure.mtuUnavailable,
+        'not connected',
+      );
+    }
+    final size = device.mtuNow - 3;
+    if (size &lt;= 0) {
+      throw const BleAdapterException(
+        BleAdapterFailure.mtuUnavailable,
+        'invalid mtu',
+      );
+    }
+    return size;
+  }
+
+  @override
+  Future&lt;void&gt; writeChunks(List&lt;List&lt;int&gt;&gt; chunks) async {
+    final missionChar = _missionChar;
+    if (missionChar == null) {
+      throw const BleAdapterException(
+        BleAdapterFailure.writeFailed,
+        'mission characteristic missing',
+      );
+    }
+    try {
+      for (final chunk in chunks) {
+        await missionChar
+            .write(chunk, withoutResponse: false)
+            .timeout(const Duration(seconds: 5));
+      }
+    } catch (e) {
+      throw BleAdapterException(BleAdapterFailure.writeFailed, e.toString());
+    }
+  }
+
+  @override
+  Future&lt;List&lt;int&gt;&gt; readResponse({required Duration timeout}) async {
+    final responseChar = _responseChar;
+    if (responseChar == null) {
+      throw const BleAdapterException(
+        BleAdapterFailure.readFailed,
+        'response characteristic missing',
+      );
+    }
+    try {
+      return await responseChar.read().timeout(timeout);
+    } on TimeoutException {
+      throw const BleAdapterException(BleAdapterFailure.responseTimeout);
+    } catch (e) {
+      throw BleAdapterException(BleAdapterFailure.readFailed, e.toString());
+    }
+  }
+
+  @override
+  Future&lt;void&gt; disconnect() async {
+    await _connectionStateSub?.cancel();
+    _connectionStateSub = null;
+    await _device?.disconnect().catchError((_) {});
+    _clearEndpoint();
+  }
+
+  @override
+  Future&lt;void&gt; dispose() async {
+    _disposed = true;
+    await disconnect();
+    await _linkLossController.close().catchError((_) {});
+  }
+
+  void _clearEndpoint() {
+    _missionChar = null;
+    _responseChar = null;
+    _device = null;
+  }
+
+  String _deviceName(ScanResult result) {
+    final advertisedName = result.advertisementData.advName;
+    final platformName = result.device.platformName;
+    return (advertisedName.isNotEmpty ? advertisedName : platformName).trim();
+  }
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

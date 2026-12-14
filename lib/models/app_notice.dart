@@ -12,6 +12,7 @@ enum AppNotice {
   scheduleSaved,
   scheduleSynced,
   scheduleSyncFailed,
+  scheduleConflict,
   autoConnectStarted,
   permissionMissing,
   settingsOpenFailed,

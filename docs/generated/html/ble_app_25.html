@@ -1,0 +1,235 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja">
+<head>
+<meta http-equiv="Content-Type" content="text/xhtml;charset=UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=11"/>
+<meta name="generator" content="Doxygen 1.18.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ble_app: lib/theme/pill_style.dart</title>
+<link href="tabs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="dynsections.js"></script>
+<script type="text/javascript" src="codefolding.js"></script>
+<script type="text/javascript" src="clipboard.js"></script>
+<link href="navtree.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="navtreedata.js"></script>
+<script type="text/javascript" src="navtree.js"></script>
+<script type="text/javascript" src="cookie.js"></script>
+<link href="search/search.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="search/searchdata.js"></script>
+<script type="text/javascript" src="search/search.js"></script>
+<link href="doxygen.css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+<div id="top"><!-- do not remove this div, it is closed by doxygen! -->
+<div id="titlearea">
+<table cellspacing="0" cellpadding="0">
+ <tbody>
+ <tr id="projectrow">
+  <td id="projectalign">
+   <div id="projectname">ble_app
+   </div>
+  </td>
+ </tr>
+ </tbody>
+</table>
+</div>
+<!-- end header part -->
+<!-- 構築: Doxygen 1.18.0 -->
+<script type="text/javascript">
+let searchBox = new SearchBox("searchBox", "search/",'.html');
+</script>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded', codefold.init);
+</script>
+<script type="application/json" id="doxygen-config">
+{
+  "relPath": "",
+  "generateTreeView": true,
+  "searchEngine": true,
+  "serverBasedSearch": false,
+  "disableIndex": false,
+  "dynamicMenus": true,
+  "fullSidebar": false
+}
+</script>
+<script type="text/javascript" src="menudata.js"></script>
+<script type="text/javascript" src="menu.js"></script>
+<div id="main-nav-mobile">
+<div class="sm sm-dox"><input id="main-menu-state" type="checkbox"/>
+<label class="main-menu-btn" for="main-menu-state">
+<span class="main-menu-btn-icon"></span> Toggle main menu visibility</label>
+<span id="searchBoxPos1"></span>
+</div>
+</div><!-- main-nav-mobile -->
+<div id="main-nav">
+  <ul class="sm sm-dox" id="main-menu">
+    <li id="searchBoxPos2">
+        <div id="MSearchBox" class="MSearchBoxInactive">
+        <span class="left">
+          <span id="MSearchSelect" class="search-icon"><span class="search-icon-dropdown"></span></span>
+          <input type="text" id="MSearchField" value="" placeholder="検索" accesskey="S"/>
+          </span><span class="right">
+            <a id="MSearchClose" href="javascript:searchBox.CloseResultsWindow()"><div id="MSearchCloseImg" class="close-icon"></div></a>
+          </span>
+        </div>
+    </li>
+  </ul>
+</div><!-- main-nav -->
+</div><!-- top -->
+<div id="side-nav" class="ui-resizable side-nav-resizable">
+  <div id="nav-tree">
+    <div id="nav-tree-contents">
+      <div id="nav-sync" class="sync"></div>
+    </div>
+  </div>
+  <div id="splitbar" class="ui-resizable-handle">
+  </div>
+</div>
+<script type="text/javascript">
+document.addEventListener('DOMContentLoaded',() => { initNavTree('ble_app_25.html','',''); });
+</script>
+<div id="container">
+<div id="doc-content">
+<!-- window showing the filter options -->
+<div id="MSearchSelectWindow">
+</div>
+
+<!-- iframe showing the search results (closed by default) -->
+<div id="MSearchResultsWindow">
+<div id="MSearchResults">
+<div class="SRPage">
+<div id="SRIndex">
+<div id="SRResults"></div>
+<div class="SRStatus" id="Loading">読み取り中…</div>
+<div class="SRStatus" id="Searching">検索中…</div>
+<div class="SRStatus" id="NoMatches">一致する文字列を見つけられません</div>
+</div>
+</div>
+</div>
+</div>
+
+<div><div class="header">
+  <div class="headertitle"><div class="title">lib/theme/pill_style.dart </div></div>
+</div><!--header-->
+<div class="contents">
+<div class="textblock"><p>丸みのある操作部品の表示スタイルを定義する。</p>
+<pre class="fragment">import 'package:flutter/material.dart';
+
+import '../models/send_button_state.dart';
+import '../services/ble_connection.dart';
+import 'app_colors.dart';
+
+/// ピル型UI（通知バー・ステータス・送信ボタン）の深刻度。
+enum PillSeverity { neutral, info, success, warning, error }
+
+/// ピルの見た目。グラデーションの実値はテーマ層のここに集約し、
+/// 各Widgetはこのオブジェクトを外から受け取るだけにする。
+@immutable
+class PillStyle {
+  final Gradient gradient;
+  final Color foreground;
+  final Color borderColor;
+  final double borderRadius;
+
+  const PillStyle({
+    required this.gradient,
+    this.foreground = AppColors.onColor,
+    this.borderColor = Colors.white54,
+    this.borderRadius = 22,
+  });
+}
+
+/// グラデーションとアイコンの解決を一手に担うファクトリ。
+/// Widget側に `Colors.xxx.shadeYYY` や `BleStatus -&gt; IconData` の
+/// ハードコードを持たせないための疎結合ポイント。
+abstract final class PillStyles {
+  static const _begin = Alignment.topLeft;
+  static const _end = Alignment.bottomRight;
+
+  static PillStyle _glass(Color start, Color end, {double borderRadius = 22}) {
+    return PillStyle(
+      gradient: LinearGradient(
+        begin: _begin,
+        end: _end,
+        colors: [
+          start.withValues(alpha: 0.55),
+          end.withValues(alpha: 0.55),
+        ],
+      ),
+      borderRadius: borderRadius,
+    );
+  }
+
+  /// Bluetooth接続状態に対応するピル。第2戻り値は状態アイコン。
+  static (PillStyle, IconData) forBleStatus(BleStatus status) {
+    return switch (status) {
+      BleStatus.idle =&gt; (
+          _glass(Colors.grey.shade700, Colors.grey.shade300),
+          Icons.bluetooth,
+        ),
+      BleStatus.scanning || BleStatus.connecting =&gt; (
+          _glass(Colors.orange.shade700, Colors.amber.shade400),
+          Icons.bluetooth_searching,
+        ),
+      BleStatus.connected =&gt; (
+          _glass(Colors.green.shade700, Colors.lightGreen.shade300),
+          Icons.bluetooth_connected,
+        ),
+      // 送信中は接続色を維持し、BTアイコンを反応させない方針。
+      BleStatus.sending =&gt; (
+          _glass(Colors.green.shade700, Colors.lightGreen.shade300),
+          Icons.bluetooth_connected,
+        ),
+      BleStatus.disconnected =&gt; (
+          _glass(Colors.grey.shade700, Colors.grey.shade300),
+          Icons.bluetooth_disabled,
+        ),
+      BleStatus.error =&gt; (
+          _glass(Colors.red.shade700, Colors.orange.shade400),
+          Icons.error,
+        ),
+    };
+  }
+
+  /// 通知バー用のニュートラル系ピル。深刻度で色を変えたい場合は
+  /// [forSeverity] を使う。
+  static PillStyle notification() =&gt;
+      _glass(Colors.grey.shade800, Colors.grey.shade600);
+
+  static PillStyle forSeverity(PillSeverity severity) =&gt; switch (severity) {
+    PillSeverity.neutral =&gt; _glass(Colors.grey.shade800, Colors.grey.shade600),
+    PillSeverity.info =&gt; _glass(Colors.blue.shade700, Colors.blue.shade300),
+    PillSeverity.success =&gt;
+      _glass(Colors.green.shade700, Colors.lightGreen.shade300),
+    PillSeverity.warning =&gt;
+      _glass(Colors.orange.shade700, Colors.amber.shade400),
+    PillSeverity.error =&gt; _glass(Colors.red.shade700, Colors.orange.shade400),
+  };
+
+  /// 送信ボタンの状態に対応するピル。
+  static PillStyle forSendState(SendButtonState state) =&gt; switch (state) {
+    SendButtonState.ready =&gt;
+      _glass(Colors.blue.shade700, Colors.blue.shade300, borderRadius: 28),
+    SendButtonState.sending =&gt;
+      _glass(Colors.orange.shade700, Colors.amber.shade400, borderRadius: 28),
+    SendButtonState.completed =&gt;
+      _glass(Colors.green.shade700, Colors.lightGreen.shade300,
+          borderRadius: 28),
+  };
+
+  /// 破壊的操作（範囲削除など）のピル。
+  static PillStyle destructive() =&gt;
+      _glass(Colors.red.shade700, Colors.orange.shade400, borderRadius: 28);
+}
+</pre> </div></div><!-- contents -->
+</div><!-- PageDoc -->
+</div><!-- doc-content -->
+</div><!-- container -->
+<!-- start footer part -->
+<div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
+  <ul>
+    <li class="footer">構築: <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.18.0 </li>
+  </ul>
+</div>
+</body>
+</html>

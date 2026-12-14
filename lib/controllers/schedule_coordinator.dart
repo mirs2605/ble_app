@@ -107,14 +107,13 @@ class ScheduleCoordinator extends ChangeNotifier {
   /// 予定の有効/無効を切り替える。
   Future<void> setScheduleEnabled(String id, bool enabled) => _editSchedule(
     id,
-    (e) => e.deleted || e.enabled == enabled ? null : e.edited(enabled: enabled),
+    (e) =>
+        e.deleted || e.enabled == enabled ? null : e.edited(enabled: enabled),
   );
 
   /// 予定を削除する。行は消さず `deleted: true`（墓標）にして相手側にも伝える。
-  Future<void> deleteSchedule(String id) => _editSchedule(
-    id,
-    (e) => e.deleted ? null : e.edited(deleted: true),
-  );
+  Future<void> deleteSchedule(String id) =>
+      _editSchedule(id, (e) => e.deleted ? null : e.edited(deleted: true));
 
   Future<void> _editSchedule(
     String id,
@@ -155,7 +154,10 @@ class ScheduleCoordinator extends ChangeNotifier {
         if (_isDisposed) return;
         await loadSchedules();
         if (_isDisposed) return;
-        if (result.ok) {
+        if (result.conflict) {
+          onNotice(AppNotice.scheduleConflict);
+          if (!result.ok) break;
+        } else if (result.ok) {
           onLog(AppStrings.scheduleSyncLog(result.stored, result.pushed));
           if (currentAnnounce) onNotice(AppNotice.scheduleSynced);
         } else {

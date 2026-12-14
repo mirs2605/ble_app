@@ -1,5 +1,5 @@
 import '../models/schedule_entry.dart';
-import 'ble_connection.dart';
+import 'protocol/schedule_client.dart';
 import 'schedule_repository.dart';
 
 /// 同期で何をするかの計画。
@@ -60,11 +60,13 @@ ScheduleSyncPlan planScheduleSync(
 
 class ScheduleSyncResult {
   final bool ok;
+  final bool conflict;
   final int stored;
   final int pushed;
 
   const ScheduleSyncResult({
     required this.ok,
+    this.conflict = false,
     this.stored = 0,
     this.pushed = 0,
   });
@@ -85,24 +87,85 @@ class ScheduleSyncService {
     final remote = await connection.pullSchedules();
     if (remote == null) return const ScheduleSyncResult(ok: false);
 
-    final plan = planScheduleSync(await repository.all(), remote);
-    final stored = await repository.saveAllIfNotOlder(plan.toStore);
+    final local = await repository.all();
+    final byId = {for (final entry in local) entry.id: entry};
+    if ({...byId.keys, ...remote.map((e) => e.id)}.length >
+        ScheduleEntry.maxEntries) {
+      return const ScheduleSyncResult(ok: false);
+    }
+    var conflict = false;
+    final resolved = <String>{};
+    for (final other in remote) {
+      final mine = byId[other.id];
+      if (mine == null || mine == other) continue;
+      final base = mine.receipt?.revision ?? 0;
+      // 同じ更新元から別端末も編集した場合、機体側を採用して通知する。
+      if (mine.revision > base &&
+          other.revision > base &&
+          (mine.receipt != null ||
+              other.receipt != null ||
+              other.deleted ||
+              mine.revision == other.revision)) {
+        conflict = true;
+        if (mine.revision > other.revision) {
+          // 計画を立ててから再編集された行には触れず、次の同期で再判定する。
+          final saved = await repository.editEntry(
+            mine.id,
+            (current) => current == mine ? other : null,
+          );
+          if (!saved) {
+            return const ScheduleSyncResult(ok: false, conflict: true);
+          }
+          resolved.add(mine.id);
+        }
+      }
+    }
+    final plan = planScheduleSync(local, remote);
+    final stored =
+        resolved.length + await repository.saveAllIfNotOlder(plan.toStore);
 
+    for (final other in remote) {
+      final receipt = other.receipt;
+      if (receipt != null && byId[other.id] == other) {
+        await repository.remember(other.id, receipt);
+      }
+    }
+    final feedback = connection is ScheduleConfirmation
+        ? connection as ScheduleConfirmation
+        : null;
     var pushed = 0;
     for (final planned in plan.toPush) {
+      if (resolved.contains(planned.id)) continue;
       // 送信直前に最新行を読み直し、同期中の編集・削除前の古いスナップショットを送らない。
       final entry = await repository.get(planned.id) ?? planned;
-      if (!await connection.pushSchedule(entry)) {
+      final current = remote.where((e) => e.id == entry.id).firstOrNull;
+      if (current != null &&
+          current.revision != (entry.receipt?.revision ?? 0) &&
+          (current.receipt != null ||
+              entry.receipt != null ||
+              current.deleted)) {
         return ScheduleSyncResult(
           ok: false,
+          conflict: true,
           stored: stored,
           pushed: pushed,
         );
       }
+      if (!await connection.pushSchedule(entry)) {
+        return ScheduleSyncResult(
+          ok: false,
+          conflict: conflict || (feedback?.conflict ?? false),
+          stored: stored,
+          pushed: pushed,
+        );
+      }
+      final receipt = feedback?.confirmed;
+      if (receipt != null) await repository.remember(entry.id, receipt);
       pushed++;
     }
     return ScheduleSyncResult(
       ok: true,
+      conflict: conflict,
       stored: stored,
       pushed: pushed,
     );
