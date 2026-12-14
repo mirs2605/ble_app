@@ -16,7 +16,7 @@ import 'protocol/schedule_client.dart';
 /// - 接続: [BleService]
 /// - 要求の運搬: [BleRequestChannel]
 /// - 清掃範囲・予定・地図の手順: [CleaningZoneClient] / [ScheduleClient] / [RobotMapClient]
-class BleRobotLink implements RobotLink {
+class BleRobotLink implements RobotLink, ScheduleConfirmation {
   factory BleRobotLink({
     required void Function(String message) onLog,
     required void Function(BleStatus status) onStatusChanged,
@@ -50,7 +50,13 @@ class BleRobotLink implements RobotLink {
 
   final BleService _connection;
   final CleaningZoneSender _zones;
-  final ScheduleTransport _schedules;
+  final ScheduleClient _schedules;
+
+  @override
+  ScheduleReceipt? get confirmed => _schedules.confirmed;
+
+  @override
+  bool get conflict => _schedules.conflict;
   final RobotMapSource _maps;
 
   @override

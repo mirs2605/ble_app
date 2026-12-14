@@ -110,6 +110,7 @@ class BleRequestChannel {
     Map<String, dynamic> json, {
     required String label,
     bool quiet = false,
+    String? pageId,
   }) async {
     if (!_link.isReady) {
       _safeLog('❌ 未接続です。先に接続してください。');
@@ -176,7 +177,11 @@ class BleRequestChannel {
         return const BleReply(BleReplyStatus.writtenWithoutResponse);
       }
       try {
-        final response = await _adapter.readResponse(timeout: responseTimeout);
+        var response = await _adapter.readResponse(timeout: responseTimeout);
+        if (pageId != null &&
+            ascii.decode(response, allowInvalid: true) == 'READ') {
+          response = await _readPages(pageId, payloadSize);
+        }
         // 応答が届いた以上、回線は生きている。中身の拒否（NACK など）は
         // 呼び出し側の失敗であり、接続は保つ。
         _busy = false;
@@ -194,5 +199,39 @@ class BleRequestChannel {
     } finally {
       _busy = false;
     }
+  }
+
+  // 分割応答を読み終わるまで他の要求で応答特性が上書きされないようにする。
+  Future<List<int>> _readPages(String id, int payloadSize) async {
+    final bytes = <int>[];
+    final clock = Stopwatch()..start();
+    while (bytes.length < 8192 && clock.elapsed < const Duration(seconds: 60)) {
+      final offset = bytes.length.toRadixString(16).padLeft(4, '0');
+      final frame = ascii.encode('@$id:$offset\n');
+      await _adapter.writeChunks(BlePayloadChunker.split(frame, payloadSize));
+      final page = await _adapter.readResponse(timeout: responseTimeout);
+      if (ascii.decode(page, allowInvalid: true) == 'WAIT') {
+        await Future<void>.delayed(const Duration(milliseconds: 75));
+        continue;
+      }
+      if (page.length < 4 ||
+          page.length > 21 ||
+          page.first != 80 ||
+          page[1] * 256 + page[2] != bytes.length) {
+        return const [];
+      }
+      bytes.addAll(page.skip(3));
+      if (bytes.length > 8192) return const [];
+      if (bytes.last == 10) {
+        try {
+          final value = jsonDecode(utf8.decode(bytes));
+          if (value is Map && value['request_id'] == id) return bytes;
+        } on FormatException {
+          return const [];
+        }
+        return const [];
+      }
+    }
+    return const [];
   }
 }

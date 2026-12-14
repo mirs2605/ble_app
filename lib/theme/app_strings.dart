@@ -25,8 +25,7 @@ abstract final class AppStrings {
   static const autoConnectGuide = '📡 BLE サーバーに近づくと自動で接続します';
   static String permissionMissingDetails(List<String> deniedNames) =>
       '❌ パーミッション不足: ${deniedNames.join(', ')}';
-  static String shapeTemplatePlacedLog(String label) =>
-      '⭐ 「$label」のひな形を配置しました';
+  static String shapeTemplatePlacedLog(String label) => '⭐ 「$label」のひな形を配置しました';
   static String freehandSelectedLog(int count) => '🖐️ $count点の範囲を選択しました';
 
   // --- 範囲選択・ひな形 ---
@@ -46,7 +45,7 @@ abstract final class AppStrings {
   static const clearTooltip = '範囲を削除';
   static const scheduleTabTitle = '予定一覧';
   static const scheduleHelp =
-      'ロボットが決まった時刻に清掃を始めます。予定はスマホとロボットの両方に保存され、接続すると自動で同期します。';
+      '開始には機体側の許可が必要です。予定はスマホとロボットの両方に保存され、接続すると自動で同期します。';
   static const scheduleEmpty = '予定はまだありません';
   static const scheduleAddTitle = '地図で囲んだ範囲を予定に追加';
   static const scheduleTimeLabel = '開始時刻';
@@ -129,6 +128,7 @@ extension AppNoticePresentation on AppNotice {
     AppNotice.invalidSchedule => AppStrings.invalidSchedule,
     AppNotice.scheduleSaved => AppStrings.scheduleSaved,
     AppNotice.scheduleSynced => AppStrings.scheduleSynced,
+    AppNotice.scheduleConflict => '予約の変更が競合しました。機体の予定を確認してください。',
     AppNotice.scheduleSyncFailed => AppStrings.scheduleSyncFailed,
     AppNotice.autoConnectStarted => AppStrings.autoConnectStarted,
     AppNotice.permissionMissing => AppStrings.permissionMissing,
@@ -144,6 +144,7 @@ extension AppNoticePresentation on AppNotice {
     AppNotice.scheduleSaved ||
     AppNotice.scheduleSynced => Icons.check_circle,
     AppNotice.sendFailed ||
+    AppNotice.scheduleConflict ||
     AppNotice.scheduleSyncFailed ||
     AppNotice.settingsOpenFailed => Icons.error_outline,
     AppNotice.autoConnectStarted => Icons.bluetooth_searching,
