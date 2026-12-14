@@ -412,14 +412,14 @@ BLEに関連する画面のタブを構成する。
 
 /** @page cleaning_schedule_source_0 lib/models/schedule_entry.dart
 
-週次予約の時刻・曜日・範囲と、同期に使う更新番号や削除状態を保持する。
+週次予約の時刻・曜日・範囲と、同期に使う更新番号や削除状態、機体の次回予定と受付結果を保持する。
 
 @verbinclude lib/models/schedule_entry.dart
 */
 
 /** @page cleaning_schedule_source_1 lib/widgets/schedule_dialog.dart
 
-予定タブに登録済みの予約を表示し、追加・有効切替・削除・同期の操作を受け付ける。
+予定タブに登録済みの予約と7日間のタイムラインを表示し、追加・有効切替・削除・同期の操作を受け付ける。
 
 @verbinclude lib/widgets/schedule_dialog.dart
 */
